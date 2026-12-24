@@ -1,7 +1,7 @@
 # 研究室LAN内アクセス用Reverse Proxy設定（Issue #14, HTTPS化: Issue #26）。
 #
 # knowledge.lab.local : Outline本体（研究者が直接触るアプリ）
-# auth.lab.local       : Authentik（OIDCログイン画面・招待リンク経由の登録画面）
+# auth.lab.local       : Authentik（OIDCログイン画面・研究室メンバーのセルフ登録画面）
 # portal.lab.local      : Chiken ポータル（Outline/Search選択画面, Issue #40）。
 #                        配下のアプリはホスト名を分けずパスで配置する（ホスト名を増やすと
 #                        全端末のhosts追記が必要になるため）。いずれも静的ファイルはCaddyが
@@ -9,11 +9,10 @@
 #                        （同一オリジンのためCORS設定が不要）。
 #                          /search/ : Chiken Search（セマンティック検索UI, Issue #36, #90）
 #                          /points/ : Chiken Points（貢献ポイントのランキング, Issue #77）
-#                          /invite/ : 招待リンク発行（ログイン済みの全員, Issue #81）
 #
 # OutlineのログインはAuthentikへブラウザリダイレクトするため、Authentik側も
 # LAN内の他端末から到達できるホスト名を割り当てる必要がある（127.0.0.1限定のままでは
-# ホストPC以外のブラウザから認可エンドポイント・招待リンクへアクセスできない）。
+# ホストPC以外のブラウザから認可エンドポイント・登録画面へアクセスできない）。
 #
 # *.lab.local は研究室内限定の名前のため、Let's Encrypt等の公的CAによる自動証明書発行
 # （ACME）は利用できない。代わりにCaddy組み込みの内部CA（tls internal）でサーバ証明書を
@@ -36,14 +35,8 @@ auth.lab.local {
 portal.lab.local {
 	tls internal
 
-	# X-Authentik-* はforward_auth（下の /invite/*）を通過したときだけAuthentikが付ける。
-	# クライアントが偽装したものは全経路で先に消す（chiken-apiは /search/api/ 等からも
-	# 到達できるため、このヘッダの有無で /invitations のログイン判定をしている）。
-	request_header -X-Authentik-*
-
 	redir /search /search/
 	redir /points /points/
-	redir /invite /invite/
 
 	handle_path /search/api/* {
 		reverse_proxy api:8000
@@ -61,31 +54,6 @@ portal.lab.local {
 	handle_path /points/* {
 		root * /srv/points-ui
 		file_server
-	}
-
-	# forward_authのログイン後コールバック等（組み込みOutpost）。
-	handle /outpost.goauthentik.io/* {
-		reverse_proxy authentik-server:9000
-	}
-
-	# 招待リンク発行ページ。Authentikにログイン済みの全員が通れる
-	# （app/authentik/blueprints/invite-admin.yaml）。ログイン後に元のURLへ戻れるよう、
-	# パスを削る前にforward_authを実行する（routeで記述順に実行させる）。
-	handle /invite/* {
-		route {
-			forward_auth authentik-server:9000 {
-				uri /outpost.goauthentik.io/auth/caddy
-				copy_headers X-Authentik-Username
-			}
-			uri strip_prefix /invite
-			handle_path /api/* {
-				reverse_proxy api:8000
-			}
-			handle {
-				root * /srv/invite-ui
-				file_server
-			}
-		}
 	}
 
 	handle {
