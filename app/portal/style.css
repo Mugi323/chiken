@@ -1,4 +1,4 @@
-/* 配色・影は Chienami Search（app/search-ui/style.css）と揃える */
+/* 配色・影は Chiken Search（app/search-ui/style.css）と揃える */
 :root {
   --color-main: #84a59d; /* セージグリーン：アクセント */
   --color-main-dark: #6a8f88; /* ホバー時に使う濃いめのメイン */
@@ -68,7 +68,7 @@ body {
   background: var(--color-text);
   -webkit-mask: url("logo.png") center / contain no-repeat;
   mask: url("logo.png") center / contain no-repeat;
-  aspect-ratio: 841 / 272;
+  aspect-ratio: 1027 / 420;
 }
 
 .logo img {

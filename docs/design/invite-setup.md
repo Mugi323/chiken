@@ -10,21 +10,21 @@ Authentik管理画面を開かずに `https://portal.lab.local/invite/` から�
 ブラウザ ──> Caddy /invite/*  ──forward_auth──> Authentik（組み込みOutpost）
                  │                                 └ 未ログイン → auth.lab.local のログイン画面
                  ├ /invite/       → app/invite-ui/（静的ページ）
-                 └ /invite/api/*  → chienami-api /invitations（X-Authentik-Username 付き）
-                                        └ サービスアカウント chienami-invite のトークンで
+                 └ /invite/api/*  → chiken-api /invitations（X-Authentik-Username 付き）
+                                        └ サービスアカウント chiken-invite のトークンで
                                           Authentik の Invitation API を呼ぶ
 ```
 
 - ページの保護・サービスアカウント・権限は `app/authentik/blueprints/invite-admin.yaml` で自動構築する
-  （Proxy Provider `chienami-invite`、Application「招待リンク発行」、組み込みOutpostへの紐付け、
-  Role `chienami-invite-manager`）。ポリシーバインディングは付けないため、ログイン済みの全員が通れる。
-- `chienami-api` に持たせるトークンは **招待の作成・閲覧・削除とFlowの閲覧だけ** ができる権限で、
+  （Proxy Provider `chiken-invite`、Application「招待リンク発行」、組み込みOutpostへの紐付け、
+  Role `chiken-invite-manager`）。ポリシーバインディングは付けないため、ログイン済みの全員が通れる。
+- `chiken-api` に持たせるトークンは **招待の作成・閲覧・削除とFlowの閲覧だけ** ができる権限で、
   管理者権限ではない。
 - Caddyは全経路でクライアントが送った `X-Authentik-*` ヘッダを消し、forward_authを通過したときだけ
-  Authentikが付ける。`chienami-api` はこのヘッダが無い `/invitations` へのリクエストを403にする
+  Authentikが付ける。`chiken-api` はこのヘッダが無い `/invitations` へのリクエストを403にする
   （`/search/api/invitations` のような別経路からの呼び出しも拒否される）。
 - Authentik上の招待の作成者はサービスアカウントになるため、実際に発行・削除したメンバーは
-  `chienami-api` のログに残す（`docker compose logs api | grep 招待`）。
+  `chiken-api` のログに残す（`docker compose logs api | grep 招待`）。
 
 ## 1. トークンの設定
 
@@ -34,11 +34,11 @@ Authentik管理画面を開かずに `https://portal.lab.local/invite/` から�
 
 ```bash
 token="$(openssl rand -hex 32)"
-echo "CHIENAMI_INVITE_API_TOKEN=$token" >> app/config/docker.env
-echo "CHIENAMI_INVITE_API_TOKEN=$token" >> app/config/authentik.env
+echo "CHIKEN_INVITE_API_TOKEN=$token" >> app/config/docker.env
+echo "CHIKEN_INVITE_API_TOKEN=$token" >> app/config/authentik.env
 ```
 
-未設定の場合もページの保護は有効で、発行操作だけが「サーバに CHIENAMI_INVITE_API_TOKEN が
+未設定の場合もページの保護は有効で、発行操作だけが「サーバに CHIKEN_INVITE_API_TOKEN が
 設定されていません」と表示されて失敗する（`/invitations` が503を返す）。
 
 ## 2. サーバ側の反映
@@ -79,8 +79,10 @@ print(BlueprintInstance.objects.get(path='custom/invite-admin.yaml').status)"
 ## 使える人を絞り直す
 
 Authentik管理画面 → **Applications > 招待リンク発行 > Policy / Group / User Bindings** で
-グループやユーザを紐付けると、そのメンバーだけに限定できる。ただし Blueprint を再適用しても消えない
-よう、限定し直す場合は `invite-admin.yaml` のポリシーバインディングの `state: absent` も外すこと。
+グループやユーザを紐付けると、そのメンバーだけに限定できる。
+ただし `authentik Admins` へのバインディングは Blueprint の再適用で削除される。`authentik Admins` に
+限定し直す場合は、`invite-admin.yaml` のポリシーバインディングから `state: absent` を外し、
+`attrs:` の `order: 0` を戻すこと。
 
 ## 単体テスト
 
