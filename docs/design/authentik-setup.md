@@ -60,27 +60,46 @@ docker compose up -d --force-recreate outline
 
 `https://knowledge.lab.local` を開き、ログイン画面に「Authentikでログイン」ボタンが表示されることを確認する。
 
-## 4. 招待リンクによるセルフ登録
+## 4. 研究室メンバーのセルフ登録
 
-招待制セルフ登録フロー「研究室メンバー登録」（slug: `chiken-invite-enrollment`）は、
-`app/authentik/blueprints/enrollment-invite-name-password.yaml` により**自動構築済み**（Invitation → Prompt(氏名/パスワード/パスワード確認) → User write → User login）。
+セルフ登録フロー「研究室メンバー登録」（slug: `chiken-invite-enrollment`）は、
+`app/authentik/blueprints/enrollment-invite-name-password.yaml` により**自動構築済み**（Prompt(氏名/パスワード/パスワード確認) → User write → User login）。
 入力項目は氏名とパスワード（2回）のみで、メールアドレスは収集しない。ログインIDは入力された氏名をそのまま使う（重複時のみ連番を付与、`app/authentik/blueprints/enrollment-invite-name-password.yaml` 内のExpression Policyで自動生成）。
 
-管理画面での作業は「実際に配布する招待リンクの発行」のみでよい。
-ログイン済みのメンバーは誰でも `https://portal.lab.local/invite/` から発行・削除できる（Issue #81, [invite-setup.md](invite-setup.md)）。
-管理画面から発行する場合は以下の手順で行う。
+招待リンクは不要（Issue #104）。Authentikのログイン画面（`https://auth.lab.local/`）に表示される「新規登録」リンクから、誰でも登録できる。
+管理画面での作業は無い。新メンバーには、端末の準備（証明書の信頼登録と hosts 設定）が済んだら、ログイン画面から登録するよう伝えればよい。
 
-1. **Directory > Invitations > Create** を開く。
-2. **Flow** に「研究室メンバー登録」を選択する。
-3. 有効期限（例: 学期末まで）や単一/複数回使用可否を設定して発行する。
-4. 発行された招待URL（例: `https://auth.lab.local/if/flow/chiken-invite-enrollment/?itoken=<token>`）を研究室内で共有する（対面・学内チャット等。メール送信は行わない）。
+auth.lab.local は研究室LAN内（証明書・hosts 設定済みの端末）からしか到達できないため、誰でも登録できても外部から登録される心配はない。
+slug に `invite` が残っているのは、既存サーバのFlowをそのまま使い続けるため（以前は招待リンク必須だった名残）。
 
 ### 動作確認
 
-- 招待URLを開き、氏名・パスワード（2回）のみでアカウントが作成できること。
+- ログイン画面に「新規登録」リンクが表示され、そこから氏名・パスワード（2回）のみでアカウントが作成できること。
 - 作成直後にOutlineへリダイレクトされ、初回アクセス時にOutline側アカウントが自動作成されること（JITプロビジョニング）。
 - 同じ氏名で2人目が登録した場合、ログインIDに連番が付与され、1人目のアカウントと衝突しないこと。
-- 招待URLを使い切った後（または期限切れ後）は登録できないこと。
+
+### 既存サーバでの切り替え（招待リンク制から移行する場合）
+
+以前の招待リンク発行ページ（Issue #81, `/invite/`）は削除した。既存サーバでは以下を行う。
+
+1. `config/docker.env` と `config/authentik.env` の `CHIKEN_INVITE_API_TOKEN`、`docker.env` の
+   `AUTHENTIK_INTERNAL_URL` / `AUTHENTIK_PUBLIC_URL` を削除する（残っていても動作に影響はない）。
+2. コンテナを作り直し、Caddyfile と api の変更を反映する。
+
+   ```bash
+   docker compose up -d --build --force-recreate api caddy
+   ```
+
+3. Blueprint を適用する。Authentik はファイルが変わったときしか再適用しないため、手動でも実行しておく（何度実行してもよい）。
+   - `enrollment-invite-name-password.yaml`: 招待リンク必須のステージを削除し、ログイン画面に「新規登録」リンクを付ける
+   - `invite-admin.yaml`: 発行ページ用のサービスアカウント・トークン・Role・Application・Proxy Provider を削除し、組み込みOutpostの紐付けを空にする
+
+   ```bash
+   docker compose exec authentik-worker ak apply_blueprint custom/enrollment-invite-name-password.yaml
+   docker compose exec authentik-worker ak apply_blueprint custom/invite-admin.yaml
+   ```
+
+4. 発行済みの招待リンクは、管理画面 **Directory > Invitations** から削除しておく（使われても登録できるだけなので、残っていても害はない）。
 
 ### Blueprintの再適用
 

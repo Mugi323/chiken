@@ -69,7 +69,7 @@ services:
       - "9000"
     volumes:
       - authentik-data:/data
-      # 日本語化・招待制セルフ登録フロー等をコードとして管理するBlueprint（読み取り専用）。
+      # 日本語化・セルフ登録フロー等をコードとして管理するBlueprint（読み取り専用）。
       - ./authentik/blueprints:/blueprints/custom:ro
     depends_on:
       authentik-postgres:
@@ -281,7 +281,6 @@ services:
       - ./search-ui:/srv/search-ui:ro
       - ./portal:/srv/portal:ro
       - ./points-ui:/srv/points-ui:ro
-      - ./invite-ui:/srv/invite-ui:ro
       - caddy-data:/data
     depends_on:
       - outline
