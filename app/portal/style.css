@@ -68,7 +68,7 @@ body {
   background: var(--color-text);
   -webkit-mask: url("logo.png") center / contain no-repeat;
   mask: url("logo.png") center / contain no-repeat;
-  aspect-ratio: 841 / 272;
+  aspect-ratio: 1027 / 420;
 }
 
 .logo img {
