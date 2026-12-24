@@ -9,6 +9,7 @@
 #                        （同一オリジンのためCORS設定が不要）。
 #                          /search/ : Chiken Search（セマンティック検索UI, Issue #36, #90）
 #                          /points/ : Chiken Points（貢献ポイントのランキング, Issue #77）
+#                          /shared/ : 上記の画面で共通のCSS（Issue #107）
 #
 # OutlineのログインはAuthentikへブラウザリダイレクトするため、Authentik側も
 # LAN内の他端末から到達できるホスト名を割り当てる必要がある（127.0.0.1限定のままでは
@@ -53,6 +54,12 @@ portal.lab.local {
 
 	handle_path /points/* {
 		root * /srv/points-ui
+		file_server
+	}
+
+	# 各画面で共通のCSS（デザイントークンと部品, Issue #107）
+	handle_path /shared/* {
+		root * /srv/shared
 		file_server
 	}
 

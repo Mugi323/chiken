@@ -372,8 +372,8 @@
     return wrap;
   }
 
-  function aiShell(animate, extraClass) {
-    const wrap = el("div", ["msg-ai", animate ? "" : "static", extraClass || ""].join(" ").trim());
+  function aiShell(animate) {
+    const wrap = el("div", animate ? "msg-ai" : "msg-ai static");
     const avatar = el("div", "ai-avatar");
     avatar.appendChild(icon("spark", 14));
     const body = el("div", "msg-ai-body");
@@ -393,13 +393,14 @@
   }
 
   function renderErrorMessage(text) {
-    const { wrap, body } = aiShell(true, "msg-error");
-    body.appendChild(el("div", "msg-ai-text", text));
+    const { wrap, body } = aiShell(true);
+    body.appendChild(el("div", "msg-ai-text error-box", text));
     return wrap;
   }
 
   function highlightCard(card) {
-    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
     card.classList.add("highlight");
     setTimeout(() => card.classList.remove("highlight"), 1600);
   }
@@ -544,7 +545,7 @@
 
     if (sources.length > 0) {
       body.appendChild(el("div", "section-label", "出典"));
-      const list = el("ul", "source-list");
+      const list = el("ul", "source-list panel");
       for (const source of sources) {
         list.appendChild(createSourceItem(source, sourceCardId(messageIndex, source.id)));
       }
@@ -579,7 +580,7 @@
   }
 
   function createResultCard(result) {
-    const li = el("li", "source-card");
+    const li = el("li", "source-card panel");
     const header = el("div", "result-header");
 
     const title = el("h4", "result-title");
@@ -643,7 +644,7 @@
       return;
     }
     if (search.status === "error") {
-      thread.appendChild(el("p", "search-summary error", search.message));
+      thread.appendChild(el("p", "search-summary error-box", search.message));
       return;
     }
     if (search.results.length === 0) {

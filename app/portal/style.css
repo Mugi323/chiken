@@ -1,57 +1,17 @@
-/* 配色・影は Chiken Search（app/search-ui/style.css）と揃える */
-:root {
-  --color-main: #84a59d; /* セージグリーン：アクセント */
-  --color-main-dark: #6a8f88; /* ホバー時に使う濃いめのメイン */
-  --color-accent: #f6bd60; /* ゴールド：差し色 */
-  --color-bg: #f7ede2; /* 温かみのあるクリーム：ページ背景 */
-  --color-bg-end: #fff4ec; /* 背景グラデーション終端 */
-  --color-text: #3d2e1e; /* 濃いブラウン：メインテキスト */
-  --color-text-mid: #7a6555; /* ミドルブラウン：補助テキスト */
-  --color-white: #ffffff;
-  --color-border: rgba(61, 46, 30, 0.1);
-
-  --color-main-soft: rgba(132, 165, 157, 0.15);
-  --color-dot: rgba(132, 165, 157, 0.12);
-  --shadow-card: 0 1px 3px rgba(61, 46, 30, 0.06);
-  --shadow-card-hover: 0 4px 20px rgba(132, 165, 157, 0.25);
-
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-}
+/* 色・文字サイズ・部品は app/shared/ の共通CSSを使う。ここはポータル固有の配置だけ。 */
 
 body {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  background-color: var(--color-bg);
-  background-image:
-    radial-gradient(circle, var(--color-dot) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--color-bg), var(--color-bg-end));
-  background-size: 28px 28px, 100% 100%;
   background-attachment: fixed;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-main);
-  outline-offset: 2px;
 }
 
 .main {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--content-width);
   margin: auto;
-  padding: 4rem 1rem;
+  padding: var(--space-7) var(--space-4);
 }
 
 /* --- ヒーロー --- */
@@ -81,7 +41,7 @@ body {
 
 .tagline {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -91,30 +51,26 @@ body {
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .card {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.125rem;
-  background: var(--color-white);
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
+  gap: var(--space-4);
+  padding: var(--space-4);
   color: var(--color-text);
   text-decoration: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .card:hover,
 .card:focus-visible {
   border-color: var(--color-main);
-  box-shadow: var(--shadow-card-hover);
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-lift);
 }
 
+/* チャットの吹き出しと同じ形 */
 .card-icon {
   display: flex;
   align-items: center;
@@ -122,7 +78,7 @@ body {
   flex-shrink: 0;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
+  border-radius: var(--radius-bubble);
   background: var(--color-main-soft);
   color: var(--color-main-dark);
   transition: background 0.2s ease, color 0.2s ease;
@@ -139,17 +95,18 @@ body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .card-title {
-  font-size: 1rem;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 .card-desc {
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   line-height: 1.5;
+  text-wrap: balance;
   color: var(--color-text-mid);
 }
 
@@ -157,31 +114,9 @@ body {
   display: flex;
   flex-shrink: 0;
   color: var(--color-text-mid);
-  transition: color 0.2s ease, transform 0.2s ease;
 }
 
 .card:hover .card-arrow,
 .card:focus-visible .card-arrow {
   color: var(--color-main-dark);
-  transform: translateX(3px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .card-arrow {
-    transition: none;
-  }
-
-  .card:hover,
-  .card:focus-visible,
-  .card:hover .card-arrow,
-  .card:focus-visible .card-arrow {
-    transform: none;
-  }
-}
-
-@media (max-width: 480px) {
-  .main {
-    padding: 3rem 1rem;
-  }
 }

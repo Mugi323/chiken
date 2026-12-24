@@ -1,0 +1,170 @@
+/* Chiken 共通の土台と部品（Issue #107）。tokens.css の後、各画面の style.css の前に読み込む。 */
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-main) transparent;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+button {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-main);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-main);
+  border-radius: var(--radius-round);
+}
+
+/* --- 背景（ドット＋グラデーション） --- */
+
+.dotted-bg {
+  background-image:
+    radial-gradient(circle, var(--color-dot) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-bg), var(--color-bg-end));
+  background-size: 28px 28px, 100% 100%;
+}
+
+/* --- ロゴ（左上に置き、ポータルへ戻るリンクを兼ねる） --- */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--color-main);
+  color: var(--color-white);
+  transition: background 0.15s ease;
+}
+
+.brand:hover .brand-mark {
+  background: var(--color-main-dark);
+}
+
+.brand-text {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* --- ナビの項目 --- */
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: var(--space-2) 0.625rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-mid);
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.nav-link:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text);
+}
+
+.nav-link.active {
+  background: var(--color-active-bg);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+/* --- 主ボタン --- */
+
+.btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.55rem var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-main);
+  color: var(--color-white);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-primary);
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-primary:hover {
+  background: var(--color-main-dark);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-primary-hover);
+}
+
+/* --- カード（1件ずつの箱と、行を並べた1枚のリストの両方に使う） --- */
+
+.panel {
+  background: var(--color-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* --- エラー表示 --- */
+
+.error-box {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+/* --- 動きを減らす設定 --- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .btn-primary:hover {
+    transform: none;
+  }
+}

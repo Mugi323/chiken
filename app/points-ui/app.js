@@ -88,7 +88,7 @@
     } catch (error) {
       console.error(error);
       status.textContent = "ランキングを読み込めませんでした。時間をおいて再読み込みしてください。";
-      status.classList.add("status-error");
+      status.classList.add("error-box");
     }
   }
 
