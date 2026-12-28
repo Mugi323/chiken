@@ -95,7 +95,7 @@ Qdrant・モデルキャッシュ・Caddyの証明書は再生成できるため
 保存先を移すときは `CHIKEN_BACKUP_DIR` の行だけ書き換える。過去分も引き継ぐ場合は、旧保存先を
 `rsync -aH 旧/ 新/` でコピーする（`-H` でハードリンクを保ったまま移せる）。
 
-復元例: `docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean' < latest/outline-postgres.dump`
+復元の手順と、復元できるかを試す `restore-test.sh` の使い方は [restore-guide.md](restore-guide.md) を参照。
 
 ## 既知の制約
 
