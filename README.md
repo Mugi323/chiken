@@ -69,7 +69,7 @@ chiken/
 `main`は開発の最新状態を追跡するため、サーバ導入時は必ずリリースブランチを指定してください。
 
 ```bash
-git clone -b release/v2-rag https://github.com/Mugi323/chienami.git chiken
+git clone -b release/v2-rag https://github.com/Mugi323/chiken.git chiken
 ```
 
 既存のサーバを `release/v1-no-rag` から切り替える場合:

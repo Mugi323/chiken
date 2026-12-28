@@ -80,7 +80,7 @@ sudo reboot
 ## 3. リポジトリの取得
 
 ```bash
-git clone git@github.com:Mugi323/chienami.git chiken
+git clone git@github.com:Mugi323/chiken.git chiken
 cd chiken/app
 ```
 
