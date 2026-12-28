@@ -1,0 +1,54 @@
+# PRとmainへのpushで、テストとLintを実行する（Issue #110）。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # 1つが失敗しても、残りの結果を確認できるようにする。
+      fail-fast: false
+      matrix:
+        app: [api, indexer, eval]
+    defaults:
+      run:
+        working-directory: app/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          # 各サービスのDockerfileと同じバージョン。
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: app/${{ matrix.app }}/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: python -m pytest
+
+  ui:
+    name: UI (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [search-ui, points-ui]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node --test app/${{ matrix.app }}/tests/*.test.js
