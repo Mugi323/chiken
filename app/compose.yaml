@@ -265,6 +265,8 @@ services:
     env_file: ./config/docker.env
     volumes:
       - ./eval/questions.yaml:/app/questions.yaml:ro
+      # --output で保存した結果（Git管理対象外）。
+      - ./eval/results:/app/results
 
   # --- Reverse Proxy（研究室LAN内アクセス, Issue #14 / HTTPS化, Issue #26） ---
   # knowledge.lab.local -> Outline、auth.lab.local -> Authentik、
