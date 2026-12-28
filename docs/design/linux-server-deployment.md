@@ -8,7 +8,7 @@ Chikenを導入し、同一LAN内のWindows PCから `https://knowledge.lab.loca
 
 **本手順書のスコープ**: 動作確認できる状態までの導入に限定する。以下は対象外。
 
-- バックアップ・復元（Issue #16、保留中）
+- バックアップ・復元（[scripts-usage.md](scripts-usage.md) 6節・[restore-guide.md](restore-guide.md) を参照）
 - `/srv/chiken` への本番向けディレクトリ構成の正式運用（`docs/system_design_v1.4.md` 4.2節）。
   ただし正本データの保存先の指定（4節）は本手順に含める
 - 開発環境（WSL2）から本番環境へのデータ移行
@@ -245,7 +245,8 @@ macOS/Linuxクライアントの場合は、[reverse-proxy-setup.md](reverse-pro
 
 ## 11. 既知の制約・今後の課題
 
-- バックアップ・復元は未整備（Issue #16、保留中）。本手順のみでは障害時にデータを失う。
+- バックアップは自動では有効にならない。導入後に [scripts-usage.md](scripts-usage.md) 6節の手順で、保存先とcronを設定する
+  （復元は [restore-guide.md](restore-guide.md)）。設定するまでは、障害時にデータを失う。
 - `/srv/chiken` 配置等の本番向けディレクトリ構成は正本データ（`/srv/chiken/data`、4節）のみ
   適用済み。リポジトリはclone先に置き、検索索引・モデルキャッシュ・証明書はDocker named volumeで
   運用している。
