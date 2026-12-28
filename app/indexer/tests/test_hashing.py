@@ -1,15 +1,22 @@
 from chiken_indexer.hashing import content_hash
 
 
-def test_same_text_same_hash():
-    assert content_hash("hello") == content_hash("hello")
+def test_same_content_same_hash():
+    assert content_hash("t", "/u", "hello") == content_hash("t", "/u", "hello")
 
 
-def test_different_text_different_hash():
-    assert content_hash("hello") != content_hash("world")
+def test_each_field_changes_hash():
+    base = content_hash("t", "/u", "hello")
+    assert content_hash("t2", "/u", "hello") != base
+    assert content_hash("t", "/u2", "hello") != base
+    assert content_hash("t", "/u", "world") != base
+
+
+def test_field_boundaries_are_unambiguous():
+    assert content_hash("ab", "c", "") != content_hash("a", "bc", "")
 
 
 def test_hash_is_hex_sha256_length():
-    h = content_hash("some text")
+    h = content_hash("題名", "/u", "本文")
     assert len(h) == 64
     int(h, 16)  # raises ValueError if not hex

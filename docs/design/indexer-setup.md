@@ -42,6 +42,13 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 `points_count` が0より大きければ索引化されている。
 
+### 失敗時の動作
+
+- 1文書の索引更新に失敗しても、残りの文書の処理は続ける。失敗した文書は古い索引のまま検索でき、
+  次回のサイクルで再試行する（ログに `索引更新に失敗しました` と文書IDが出る）。
+- Outlineからの一覧取得に失敗した場合は、そのサイクルを中断する。取得できなかっただけの文書を
+  誤って索引から消さないため。
+
 ## 4. パラメータ調整
 
 `config/docker.env` で以下を調整できる。
@@ -52,7 +59,7 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 ## 既知の制約
 
-- 差分判定は文書全体のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
+- 差分判定は文書全体（タイトル・URL・本文）のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
   再Embeddingする（文書単位より細かい差分検出は未実装）。
 - 索引化は全文書を毎サイクル走査する（Outline側の更新イベントを購読するWebhook方式ではない）。
   文書数が非常に多い場合はサイクル時間が伸びる可能性がある。

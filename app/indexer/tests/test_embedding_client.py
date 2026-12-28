@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 import respx
@@ -30,3 +32,21 @@ def test_embed_count_mismatch_raises():
 
     with EmbeddingClient("http://embedding.test") as client, pytest.raises(RuntimeError):
         client.embed(["a", "b"])
+
+
+@respx.mock
+def test_embed_splits_into_batches_and_keeps_order():
+    batch_sizes = []
+
+    def respond(request):
+        inputs = json.loads(request.content)["inputs"]
+        batch_sizes.append(len(inputs))
+        return httpx.Response(200, json=[[float(text)] for text in inputs])
+
+    respx.post("http://embedding.test/embed").mock(side_effect=respond)
+
+    with EmbeddingClient("http://embedding.test") as client:
+        vectors = client.embed([str(i) for i in range(65)])
+
+    assert batch_sizes == [32, 32, 1]
+    assert vectors == [[float(i)] for i in range(65)]
