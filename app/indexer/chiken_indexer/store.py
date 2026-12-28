@@ -23,6 +23,10 @@ def point_id(document_id: str, chunk_index: int) -> str:
     return str(uuid.uuid5(_POINT_NAMESPACE, f"{document_id}:{chunk_index}"))
 
 
+def _match(key: str, value: str) -> qmodels.FieldCondition:
+    return qmodels.FieldCondition(key=key, match=qmodels.MatchValue(value=value))
+
+
 class QdrantStore:
     def __init__(self, url: str, api_key: str, collection: str, vector_size: int) -> None:
         self._client = QdrantClient(url=url, api_key=api_key)
@@ -59,41 +63,42 @@ class QdrantStore:
             ),
         )
 
-    def get_document_hash(self, document_id: str) -> str | None:
-        """指定document_idの既存チャンクからcontent_hashを1件取得する
-        （同一文書内のチャンクは全て同じcontent_hashを持つため代表1件で足りる）。"""
+    def is_up_to_date(self, document_id: str, content_hash: str) -> bool:
+        """文書の全チャンクが、指定したcontent_hashの内容で索引化済みか。
+
+        入れ替えの途中で失敗すると新旧のチャンクが混在しうるため、古いチャンクが
+        1件でも残っていれば未更新とみなす（次回のサイクルで入れ直す）。
+        """
+        return not self._exists(self._outdated_filter(document_id, content_hash)) and self._exists(
+            qmodels.Filter(must=[_match("document_id", document_id)])
+        )
+
+    def _exists(self, scroll_filter: qmodels.Filter) -> bool:
         points, _ = self._client.scroll(
             collection_name=self._collection,
-            scroll_filter=qmodels.Filter(
-                must=[
-                    qmodels.FieldCondition(
-                        key="document_id", match=qmodels.MatchValue(value=document_id)
-                    )
-                ]
-            ),
+            scroll_filter=scroll_filter,
             limit=1,
-            with_payload=["content_hash"],
+            with_payload=False,
             with_vectors=False,
         )
-        if not points:
-            return None
-        return points[0].payload.get("content_hash") if points[0].payload else None
+        return bool(points)
+
+    @staticmethod
+    def _outdated_filter(document_id: str, content_hash: str) -> qmodels.Filter:
+        return qmodels.Filter(
+            must=[_match("document_id", document_id)],
+            must_not=[_match("content_hash", content_hash)],
+        )
 
     def delete_document(self, document_id: str) -> None:
         self._client.delete(
             collection_name=self._collection,
             points_selector=qmodels.FilterSelector(
-                filter=qmodels.Filter(
-                    must=[
-                        qmodels.FieldCondition(
-                            key="document_id", match=qmodels.MatchValue(value=document_id)
-                        )
-                    ]
-                )
+                filter=qmodels.Filter(must=[_match("document_id", document_id)])
             ),
         )
 
-    def upsert_chunks(
+    def replace_document(
         self,
         document_id: str,
         collection_id: str,
@@ -104,6 +109,11 @@ class QdrantStore:
         chunks: list[str],
         vectors: list[list[float]],
     ) -> None:
+        """文書のチャンクを新しい内容に入れ替える。
+
+        先に新しいチャンクを書き込み（同じchunk_indexは上書き）、その後で余った古いチャンクを
+        消す。書き込みに失敗しても古い索引が残るため、文書が検索から消えない（Issue #109）。
+        """
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors must have the same length")
         points = [
@@ -123,8 +133,15 @@ class QdrantStore:
             )
             for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
         ]
-        if points:
-            self._client.upsert(collection_name=self._collection, points=points)
+        if not points:
+            raise ValueError("chunks must not be empty")
+        self._client.upsert(collection_name=self._collection, points=points)
+        self._client.delete(
+            collection_name=self._collection,
+            points_selector=qmodels.FilterSelector(
+                filter=self._outdated_filter(document_id, content_hash)
+            ),
+        )
 
     def known_document_ids(self) -> set[str]:
         """Qdrantに現存する全document_idを集める。Outline側で削除・非公開化された

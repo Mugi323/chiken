@@ -13,7 +13,7 @@ import time
 from .chunking import chunk_text
 from .embedding_client import EmbeddingClient
 from .hashing import content_hash
-from .outline_client import OutlineClient
+from .outline_client import OutlineClient, OutlineDocument
 from .store import QdrantStore
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] %(message)s")
@@ -30,6 +30,42 @@ def _env(name: str, default: str | None = None, required: bool = False) -> str:
     return value or ""
 
 
+def index_document(
+    document: OutlineDocument,
+    embedding: EmbeddingClient,
+    store: QdrantStore,
+    public_url: str,
+    chunk_size: int,
+    chunk_overlap: int,
+) -> None:
+    """変更があった文書だけをEmbeddingし、索引を入れ替える。"""
+    url = f"{public_url.rstrip('/')}{document.url}"
+    doc_hash = content_hash(document.title, url, document.text)
+    if store.is_up_to_date(document.id, doc_hash):
+        return
+
+    chunks = [c.text for c in chunk_text(document.text, chunk_size, chunk_overlap)]
+    if not chunks:
+        store.delete_document(document.id)
+        return
+
+    # Embeddingが成功してから索引に触れる（失敗しても古い索引で検索できるように）。
+    vectors = embedding.embed(chunks)
+    store.replace_document(
+        document_id=document.id,
+        collection_id=document.collection_id,
+        title=document.title,
+        url=url,
+        content_hash=doc_hash,
+        updated_at=document.updated_at,
+        chunks=chunks,
+        vectors=vectors,
+    )
+    logger.info(
+        "索引更新: document_id=%s title=%r chunks=%d", document.id, document.title, len(chunks)
+    )
+
+
 def run_once(
     outline: OutlineClient,
     embedding: EmbeddingClient,
@@ -37,48 +73,43 @@ def run_once(
     public_url: str,
     chunk_size: int,
     chunk_overlap: int,
-) -> None:
+) -> int:
+    """索引化を1サイクル実行し、失敗した件数を返す。"""
     store.ensure_collection()
 
-    seen_document_ids: set[str] = set()
+    # 先に全文書の一覧を取り終える。途中で失敗した場合は例外でサイクルを中断し、
+    # 取得できなかっただけの文書を「削除済み」と誤認して索引から消さないようにする。
     collections = outline.list_public_collections()
     logger.info("索引対象Collection数: %d", len(collections))
+    documents = [
+        document
+        for collection in collections
+        for document in outline.iter_published_documents(collection.id)
+    ]
 
-    for collection in collections:
-        for document in outline.iter_published_documents(collection.id):
-            seen_document_ids.add(document.id)
-            doc_hash = content_hash(document.text)
-            existing_hash = store.get_document_hash(document.id)
-            if existing_hash == doc_hash:
-                continue
+    failures = 0
 
-            chunks = chunk_text(document.text, chunk_size=chunk_size, overlap=chunk_overlap)
-            store.delete_document(document.id)
-            if not chunks:
-                continue
+    # 非公開化・削除された文書が検索に残らないよう、Embeddingの成否に左右されない先頭で消す。
+    for doc_id in store.known_document_ids() - {d.id for d in documents}:
+        try:
+            store.delete_document(doc_id)
+            logger.info("索引から削除（Outline側で非公開化/削除/アーカイブ済み）: %s", doc_id)
+        except Exception:
+            failures += 1
+            logger.exception("索引からの削除に失敗しました: document_id=%s", doc_id)
 
-            vectors = embedding.embed([c.text for c in chunks])
-            store.upsert_chunks(
-                document_id=document.id,
-                collection_id=document.collection_id,
-                title=document.title,
-                url=f"{public_url.rstrip('/')}{document.url}",
-                content_hash=doc_hash,
-                updated_at=document.updated_at,
-                chunks=[c.text for c in chunks],
-                vectors=vectors,
-            )
-            logger.info(
-                "索引更新: document_id=%s title=%r chunks=%d",
+    for document in documents:
+        try:
+            index_document(document, embedding, store, public_url, chunk_size, chunk_overlap)
+        except Exception:
+            failures += 1
+            logger.exception(
+                "索引更新に失敗しました。次の文書へ進みます: document_id=%s title=%r",
                 document.id,
                 document.title,
-                len(chunks),
             )
 
-    stale_ids = store.known_document_ids() - seen_document_ids
-    for doc_id in stale_ids:
-        logger.info("索引から削除（Outline側で非公開化/削除/アーカイブ済み）: %s", doc_id)
-        store.delete_document(doc_id)
+    return failures
 
 
 def main() -> None:
@@ -100,8 +131,17 @@ def main() -> None:
             with OutlineClient(outline_url, outline_token) as outline, EmbeddingClient(
                 embedding_url
             ) as embedding:
-                run_once(outline, embedding, store, public_url, chunk_size, chunk_overlap)
-            logger.info("索引化サイクル完了。次回まで%d秒待機します", interval)
+                failures = run_once(
+                    outline, embedding, store, public_url, chunk_size, chunk_overlap
+                )
+            if failures:
+                logger.warning(
+                    "索引化サイクル完了（失敗%d件、次回再試行）。次回まで%d秒待機します",
+                    failures,
+                    interval,
+                )
+            else:
+                logger.info("索引化サイクル完了。次回まで%d秒待機します", interval)
         except Exception:
             logger.exception("索引化サイクルでエラーが発生しました。次回サイクルで再試行します")
         time.sleep(interval)
