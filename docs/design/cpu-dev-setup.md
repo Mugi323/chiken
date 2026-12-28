@@ -18,6 +18,8 @@ GPUのない開発機では、CPU用のoverride `app/compose.cpu.yaml` を重ね
 | `llm` | llama.cpp `server-cuda` + Qwen3-8B Q4_K_M | llama.cpp `server` + Qwen3-1.7B Q8_0（`--ctx-size 4096`） |
 | `reranker` | llama.cpp `server-cuda` + Qwen3-Reranker-0.6B Q8_0 | llama.cpp `server`（`--n-gpu-layers 0`） |
 
+イメージの正確な版は [ai-image-versions.md](ai-image-versions.md) を参照。
+
 どちらもGPUの予約（`deploy.resources`）を外している。
 
 `embedding` のオプションはIssue #42で確認した対策。既定値（16384トークン）のままだと、割当メモリ7.7GB程度の
