@@ -38,9 +38,9 @@ def index_document(
     chunk_size: int,
     chunk_overlap: int,
 ) -> None:
-    """変更があった文書だけをEmbeddingし、索引を入れ替える。"""
+    """文書か索引の作り方に変更があったときだけEmbeddingし、索引を入れ替える。"""
     url = f"{public_url.rstrip('/')}{document.url}"
-    doc_hash = content_hash(document.title, url, document.text)
+    doc_hash = content_hash(document.title, url, document.text, chunk_size, chunk_overlap)
     if store.is_up_to_date(document.id, doc_hash):
         return
 

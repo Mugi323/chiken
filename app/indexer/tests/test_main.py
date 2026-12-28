@@ -47,8 +47,8 @@ def store():
     return store
 
 
-def cycle(outline, embedding, store):
-    return run_once(outline, embedding, store, "https://k.test/", 10, 0)
+def cycle(outline, embedding, store, chunk_size=10):
+    return run_once(outline, embedding, store, "https://k.test/", chunk_size, 0)
 
 
 def indexed(store, doc_id):
@@ -67,6 +67,16 @@ def test_unchanged_document_is_not_embedded_again(store):
     assert cycle(outline, embedding, store) == 0
     assert embedding.calls == 1
     assert indexed(store, "a")[0]["url"] == "https://k.test/doc/a"
+
+
+def test_chunk_setting_change_reindexes_unchanged_document(store):
+    outline, embedding = FakeOutline([doc("a", "x" * 35)]), FakeEmbedding()
+    cycle(outline, embedding, store)
+    assert len(indexed(store, "a")) == 4
+    cycle(outline, embedding, store, chunk_size=20)
+    assert texts(store, "a") == ["x" * 20, "x" * 15]
+    cycle(outline, embedding, store, chunk_size=20)
+    assert embedding.calls == 2
 
 
 def test_title_only_change_is_reflected(store):

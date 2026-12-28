@@ -56,10 +56,14 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 - `INDEXER_INTERVAL_SECONDS`: 索引化サイクルの間隔（秒）。既定600秒。
 - `INDEXER_CHUNK_SIZE` / `INDEXER_CHUNK_OVERLAP`: Chunkingの目標文字数・オーバーラップ。
   初期値であり、検索評価（Recall@k、design書11章）の結果に応じて調整する前提。
+  値を変えて `indexer` を作り直すと、次のサイクルで全文書が新しい設定で索引化し直される。
+
+コードを直して索引の中身が変わる場合（チャンク分割の方法など）は、`chiken_indexer/hashing.py` の
+`INDEX_FORMAT_VERSION` を1つ上げる。これも次のサイクルで全文書が索引化し直される。
 
 ## 既知の制約
 
-- 差分判定は文書全体（タイトル・URL・本文）のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
+- 差分判定は文書全体（タイトル・URL・本文）と索引の作り方のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
   再Embeddingする（文書単位より細かい差分検出は未実装）。
 - 索引化は全文書を毎サイクル走査する（Outline側の更新イベントを購読するWebhook方式ではない）。
   文書数が非常に多い場合はサイクル時間が伸びる可能性がある。
