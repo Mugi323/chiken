@@ -56,23 +56,23 @@ def _store(fake: _FakeQdrant) -> QdrantStore:
     return store
 
 
-def test_ensure_collection_creates_collection_and_text_index():
+def test_ensure_collection_creates_collection_and_text_indexes():
     fake = _FakeQdrant()
     _store(fake).ensure_collection()
     assert fake.created_collections == ["col"]
-    [(field, schema)] = fake.created_indexes
-    assert field == "text"
-    assert schema.tokenizer == "multilingual"
+    assert [field for field, _ in fake.created_indexes] == ["text", "title"]
+    assert all(schema.tokenizer == "multilingual" for _, schema in fake.created_indexes)
 
 
-def test_ensure_collection_adds_text_index_to_existing_collection():
-    fake = _FakeQdrant(collections=["col"])
+def test_ensure_collection_adds_missing_text_index_to_existing_collection():
+    fake = _FakeQdrant(collections=["col"], payload_schema={"text": object()})
     _store(fake).ensure_collection()
     assert fake.created_collections == []
-    assert [field for field, _ in fake.created_indexes] == ["text"]
+    assert [field for field, _ in fake.created_indexes] == ["title"]
 
 
-def test_ensure_collection_skips_existing_text_index():
-    fake = _FakeQdrant(collections=["col"], payload_schema={"text": object()})
+def test_ensure_collection_skips_existing_text_indexes():
+    schema = {"text": object(), "title": object()}
+    fake = _FakeQdrant(collections=["col"], payload_schema=schema)
     _store(fake).ensure_collection()
     assert fake.created_indexes == []

@@ -1,5 +1,8 @@
 from types import SimpleNamespace
 
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as qmodels
+
 from chiken_api.search import dedupe_by_document
 
 
@@ -157,7 +160,7 @@ def test_rerank_chunks_reorders_and_replaces_score():
     ranked = rerank_chunks("質問", chunks, reranker)
     assert [c.document_id for c in ranked] == ["c", "a", "b"]
     assert [c.score for c in ranked] == [0.9, 0.4, 0.01]
-    assert reranker.calls == [("質問", [c.text for c in chunks])]
+    assert reranker.calls == [("質問", [f"title {c.document_id}\n\n{c.text}" for c in chunks])]
 
 
 def test_rerank_chunks_skips_call_for_empty_input():
@@ -178,7 +181,35 @@ def test_keyword_chunks_ranks_by_number_of_matched_keywords():
     service = SearchService(qdrant, "col")
     chunks = service.keyword_chunks(["PCR", "温度"], limit=10)
     assert [(c.document_id, c.score) for c in chunks] == [("b", 2.0), ("a", 1.0)]
-    assert len(qdrant.scroll_filter.should) == 2
+    assert [(c.key, c.match.text) for c in qdrant.scroll_filter.should] == [
+        ("text", "PCR"),
+        ("title", "PCR"),
+        ("text", "温度"),
+        ("title", "温度"),
+    ]
+
+
+def test_keyword_chunks_finds_word_only_in_title():
+    """題名にしかない語でも見つかる（インメモリのQdrantは日本語を分割しないため空白で区切る）。"""
+    client = QdrantClient(":memory:")
+    client.create_collection(
+        "col", vectors_config=qmodels.VectorParams(size=2, distance=qmodels.Distance.COSINE)
+    )
+    rows = [("遠心機の使い方", "電源を入れる"), ("PCR の手順", "電源を切る")]
+    client.upsert(
+        "col",
+        points=[
+            qmodels.PointStruct(
+                id=i,
+                vector=[1.0, 0.0],
+                payload={"document_id": f"d{i}", "title": title, "text": text, "chunk_index": 0},
+            )
+            for i, (title, text) in enumerate(rows)
+        ],
+    )
+    [chunk] = SearchService(client, "col").keyword_chunks(["PCR"], limit=10)
+    assert chunk.document_id == "d1"
+    assert chunk.text == "電源を切る"
 
 
 def test_keyword_chunks_without_keywords_does_not_query():

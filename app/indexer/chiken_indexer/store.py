@@ -16,7 +16,7 @@ from qdrant_client.http import models as qmodels
 _POINT_NAMESPACE = uuid.UUID("d9b1c8b2-6e2b-4f2a-9a9d-2a6a6f3b7a10")
 
 # chiken-apiのKeyword検索が全文マッチに使うpayloadフィールド。
-TEXT_INDEX_FIELD = "text"
+TEXT_INDEX_FIELDS = ("text", "title")
 
 
 def point_id(document_id: str, chunk_index: int) -> str:
@@ -42,26 +42,27 @@ class QdrantStore:
                     size=self._vector_size, distance=qmodels.Distance.COSINE
                 ),
             )
-        self.ensure_text_index()
+        self.ensure_text_indexes()
 
-    def ensure_text_index(self) -> None:
-        """Keyword検索（Phase 4 Hybrid検索）用に、本文(text)の全文インデックスを作る。
+    def ensure_text_indexes(self) -> None:
+        """Keyword検索（Phase 4 Hybrid検索）用に、本文(text)と題名(title)の全文インデックスを作る。
 
         multilingual tokenizerは日本語の単語分割に対応する。Phase 3で作成済みの
         collectionにも後から追加できるよう、インデックスが無い場合だけ作成する。
         """
         info = self._client.get_collection(self._collection)
-        if TEXT_INDEX_FIELD in (info.payload_schema or {}):
-            return
-        self._client.create_payload_index(
-            collection_name=self._collection,
-            field_name=TEXT_INDEX_FIELD,
-            field_schema=qmodels.TextIndexParams(
-                type=qmodels.TextIndexType.TEXT,
-                tokenizer=qmodels.TokenizerType.MULTILINGUAL,
-                lowercase=True,
-            ),
-        )
+        for field in TEXT_INDEX_FIELDS:
+            if field in (info.payload_schema or {}):
+                continue
+            self._client.create_payload_index(
+                collection_name=self._collection,
+                field_name=field,
+                field_schema=qmodels.TextIndexParams(
+                    type=qmodels.TextIndexType.TEXT,
+                    tokenizer=qmodels.TokenizerType.MULTILINGUAL,
+                    lowercase=True,
+                ),
+            )
 
     def is_up_to_date(self, document_id: str, content_hash: str) -> bool:
         """文書の全チャンクが、指定したcontent_hashの内容で索引化済みか。

@@ -5,7 +5,8 @@ import json
 
 # 索引の作り方の版。チャンク分割やEmbeddingに渡す文章など、同じ文書から作られる索引の中身が
 # 変わる修正をしたら1つ上げる（次のサイクルで全文書が索引化し直される）。
-INDEX_FORMAT_VERSION = 1
+# 2: タイトルを付けてEmbeddingする
+INDEX_FORMAT_VERSION = 2
 
 
 def content_hash(title: str, url: str, text: str, chunk_size: int, chunk_overlap: int) -> str:

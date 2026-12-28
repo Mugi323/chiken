@@ -53,17 +53,20 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 1. **Dense**: クエリのEmbeddingでQdrantを検索し、上位 `API_HYBRID_CANDIDATES` 件（既定20）のチャンクを取る
 2. **Keyword**: クエリから漢字・カタカナ・英数字の連続を抜き出し（ひらがなは除く。最大8語）、
-   いずれかを含むチャンクをQdrantの全文インデックス（`text`、multilingual tokenizer）で探す。
+   いずれかを本文か題名に含むチャンクをQdrantの全文インデックス（`text`・`title`、multilingual tokenizer）で探す。
    含むキーワードの種類数が多い順に、上位 `API_HYBRID_CANDIDATES` 件を取る
 3. **統合**: 2つの順位をRRF（Reciprocal Rank Fusion, k=60）で統合する
 4. **Rerank**: 統合後の上位 `API_HYBRID_CANDIDATES` 件をReranker（[reranker-setup.md](reranker-setup.md)）で並べ替える。
-   `score` は関連度（0〜1）になる
+   題名も付けて渡す。`score` は関連度（0〜1）になる
 5. 文書単位で重複を除き、`limit` 件を返す
 
 Rerankerが停止している・エラーになった場合は、ログに記録したうえでRRF順の結果を返す（検索自体は止めない）。
 
 Keyword検索はSemantic Searchと同じQdrant索引を使うため、検索対象（全員閲覧可Collectionのみ）は
 Semantic Searchと同じ。全文インデックスはindexerが起動時に作成する（既存のcollectionにも追加される）。
+
+どの方式でも、題名にしか書かれていない語で文書を探せる（indexerが題名を付けてEmbeddingする）。
+返す `snippet` は本文だけで、題名は含まない。
 
 ## 既知の制約
 

@@ -30,6 +30,14 @@ def _env(name: str, default: str | None = None, required: bool = False) -> str:
     return value or ""
 
 
+def embedding_text(title: str, chunk: str) -> str:
+    """Embeddingに渡す文章。
+
+    題名にしか書かれていない語（装置名・手順名など）でも見つかるよう、どのチャンクにも題名を付ける。
+    """
+    return f"{title}\n\n{chunk}" if title else chunk
+
+
 def index_document(
     document: OutlineDocument,
     embedding: EmbeddingClient,
@@ -50,7 +58,8 @@ def index_document(
         return
 
     # Embeddingが成功してから索引に触れる（失敗しても古い索引で検索できるように）。
-    vectors = embedding.embed(chunks)
+    # 題名を付けるのはEmbeddingだけ。索引に保存する本文は、画面の抜粋に使うためそのままにする。
+    vectors = embedding.embed([embedding_text(document.title, c) for c in chunks])
     store.replace_document(
         document_id=document.id,
         collection_id=document.collection_id,

@@ -44,6 +44,11 @@ class Chunk:
     def key(self) -> tuple[str, int]:
         return (self.document_id, self.chunk_index)
 
+    @property
+    def titled_text(self) -> str:
+        """題名を付けた本文。題名にしか書かれていない語も、Keyword検索とRerankで見るために使う。"""
+        return f"{self.title}\n\n{self.text}" if self.title else self.text
+
 
 class _PointLike(Protocol):
     payload: dict[str, Any] | None
@@ -156,7 +161,7 @@ def rerank_chunks(query: str, chunks: list[Chunk], reranker: Reranker) -> list[C
     """Rerankerの関連度スコアでchunksを並べ替える（scoreは関連度0〜1に置き換わる）。"""
     if not chunks:
         return []
-    ranked = reranker.rerank(query, [c.text for c in chunks])
+    ranked = reranker.rerank(query, [c.titled_text for c in chunks])
     return [replace(chunks[index], score=score) for index, score in ranked]
 
 
@@ -193,15 +198,16 @@ class SearchService:
         return [c for p in response.points if (c := point_to_chunk(p, p.score)) is not None]
 
     def keyword_chunks(self, keywords: list[str], limit: int) -> list[Chunk]:
-        """いずれかのキーワードを含むチャンクを、含むキーワードの種類数の多い順に返す。"""
+        """いずれかのキーワードを本文か題名に含むチャンクを、含むキーワードの種類数の多い順に返す。"""
         if not keywords:
             return []
         points, _ = self._qdrant.scroll(
             collection_name=self._collection,
             scroll_filter=qmodels.Filter(
                 should=[
-                    qmodels.FieldCondition(key="text", match=qmodels.MatchText(text=kw))
+                    qmodels.FieldCondition(key=field, match=qmodels.MatchText(text=kw))
                     for kw in keywords
+                    for field in ("text", "title")
                 ]
             ),
             limit=self._keyword_scan_limit,
@@ -209,7 +215,7 @@ class SearchService:
             with_vectors=False,
         )
         chunks = [c for p in points if (c := point_to_chunk(p, 0.0)) is not None]
-        scored = [replace(c, score=float(keyword_score(c.text, keywords))) for c in chunks]
+        scored = [replace(c, score=float(keyword_score(c.titled_text, keywords))) for c in chunks]
         scored = [c for c in scored if c.score > 0]
         scored.sort(key=lambda c: c.score, reverse=True)
         return scored[:limit]

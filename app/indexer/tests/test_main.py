@@ -26,9 +26,11 @@ class FakeEmbedding:
     def __init__(self):
         self.fail_on = None
         self.calls = 0
+        self.texts = []
 
     def embed(self, texts):
         self.calls += 1
+        self.texts.extend(texts)
         if self.fail_on and any(self.fail_on in t for t in texts):
             raise RuntimeError("embedding failed")
         return [[1.0, 0.0] for _ in texts]
@@ -85,6 +87,19 @@ def test_title_only_change_is_reflected(store):
     outline.documents = [doc("a", title="新")]
     cycle(outline, FakeEmbedding(), store)
     assert [p["title"] for p in indexed(store, "a")] == ["新"]
+
+
+def test_title_is_embedded_with_every_chunk_but_not_stored_in_text(store):
+    embedding = FakeEmbedding()
+    cycle(FakeOutline([doc("a", "x" * 15, title="PCR手順")]), embedding, store)
+    assert embedding.texts == ["PCR手順\n\n" + "x" * 10, "PCR手順\n\n" + "x" * 5]
+    assert texts(store, "a") == ["x" * 10, "x" * 5]
+
+
+def test_untitled_document_embeds_body_only(store):
+    embedding = FakeEmbedding()
+    cycle(FakeOutline([doc("a", title="")]), embedding, store)
+    assert embedding.texts == ["本文"]
 
 
 def test_shrunk_document_leaves_no_old_chunks(store):
