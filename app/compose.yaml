@@ -108,13 +108,16 @@ services:
       retries: 5
       start_period: 20s
 
+  # AI系（embedding / llm / reranker）のイメージは、実機で動作を確認した版にdigestで固定する
+  # （Issue #111）。版を上げる手順は docs/design/ai-image-versions.md を参照。
+
   # --- Embedding（Phase 3, Issue #30 / GPU対応, Issue #46） ---
   # text-embeddings-inference（TEI）でQwen3-Embedding-0.6Bを配信する。本番サーバは
   # NVIDIA GPUを搭載しているためCUDA版イメージを採用する（マルチアーキビルドで、起動時に
   # GPUのcompute capabilityを自動検出する）。モデル重みはnamed volumeへキャッシュし
   # 再ダウンロードを避ける。GPU非搭載の開発機では compose.cpu.yaml を重ねる（Issue #55）。
   embedding:
-    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.8
+    image: ghcr.io/huggingface/text-embeddings-inference:cuda-1.8.3@sha256:57ad7e05ca1b42e0c16cb5fa42f43ee5187c6cd3b14288cd2c412b61953b4d39
     restart: unless-stopped
     command: ["--model-id", "Qwen/Qwen3-Embedding-0.6B", "--auto-truncate"]
     expose:
@@ -141,7 +144,7 @@ services:
   # GPU非搭載の開発機では compose.cpu.yaml を重ねる（Issue #55）。
   # 実機検証: RTX 3060 12GB上でEmbeddingサービスと同時稼働してもVRAM使用量は8GB程度（Issue #48）。
   llm:
-    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b11277@sha256:7149a45c80596644320de1d565db1b3b8e70b22c66fed612e69b73f6b1e0d746
     restart: unless-stopped
     env_file: ./config/docker.env
     # APIキー（LLAMA_API_KEY）はenv_file（config/docker.env、setup.shが自動生成）経由で渡す。
@@ -181,7 +184,7 @@ services:
   # llama.cpp + GGUF（ggml-org公式変換版, Q8_0）を採用した（Issue #50で実機確認）。
   # Embeddingと同様にDocker内部ネットワークに閉じ、APIキーは設定しない。
   reranker:
-    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b11277@sha256:7149a45c80596644320de1d565db1b3b8e70b22c66fed612e69b73f6b1e0d746
     restart: unless-stopped
     command:
       [

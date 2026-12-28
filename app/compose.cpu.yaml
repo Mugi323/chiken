@@ -7,13 +7,15 @@
 #
 # 目的はPhase 4（RAG）の結合動作確認であり、回答品質・速度の評価はGPU機で行う。
 # そのためLLMは本番（Qwen3-8B）より小さいモデルに差し替える。
+#
+# イメージはdigestで固定している（Issue #111）。llama.cppは本番と同じ版（b11277）にそろえる。
 services:
   # --max-batch-tokens / --tokenization-workers: 既定値（16384トークン）のままだと、
   # ウォームアップ時に確保するバッチが大きすぎてメモリ不足でクラッシュする
   # （実機検証: WSL2 + Docker Desktop、割当メモリ7.7GB。Issue #42で確認した対策をCPU構成に引き継ぐ）。
   # --auto-truncate により、入力は --max-batch-tokens（2048トークン）で切り詰められる。
   embedding:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
     command:
       [
         "--model-id", "Qwen/Qwen3-Embedding-0.6B",
@@ -24,7 +26,7 @@ services:
     deploy: !reset {}
 
   llm:
-    image: ghcr.io/ggml-org/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server-b11277@sha256:6d607629e3dd5e85f45c43d1494648126cb3f93f2122c9cd53f43242c94cde14
     # RAM 7GB程度の開発機でも他サービスと同時稼働できるよう、Qwen3-1.7B（公式GGUFは
     # Q8_0のみ提供、約1.8GB）を使い、コンテキスト長も本番より短くする。
     command:
@@ -39,7 +41,7 @@ services:
     deploy: !reset {}
 
   reranker:
-    image: ghcr.io/ggml-org/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server-b11277@sha256:6d607629e3dd5e85f45c43d1494648126cb3f93f2122c9cd53f43242c94cde14
     command:
       [
         "--hf-repo", "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",

@@ -5,7 +5,7 @@ cross-encoder。Phase 4のハイブリッド検索/RAGで、LLMに渡す根拠�
 
 ## 構成
 
-- イメージ: `ghcr.io/ggml-org/llama.cpp:server-cuda`（`--reranking` モード）
+- イメージ: llama.cppのCUDA版（`--reranking` モード）。版は [ai-image-versions.md](ai-image-versions.md) を参照
 - モデル: `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF`（ggml-org公式のGGUF変換版。元モデルはApache-2.0）
 - エンドポイント: `POST http://reranker:80/v1/rerank`（Docker内部ネットワークのみ。APIキーなし）
 
