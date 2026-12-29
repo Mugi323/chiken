@@ -66,11 +66,11 @@ CaddyはHTTPS化（Issue #26）にあたり、組み込みの内部CA（`tls int
 - HTTPで配信するため、LAN内での改ざん（MITM）は防げない。研究室LAN内だけで使う前提とし、
   2節のファイアウォール設定を必ず行う。
 
-既存のサーバへ反映するときは、マウントが増えているためCaddyを作り直す。
+既存のサーバへ反映するときは、マウントが増えているため、リポジトリの一番上のフォルダで次を実行してCaddyを作り直す。
+`docker compose up` を直接使うと、データの保存先（`CHIKEN_DATA_DIR`）の設定が外れるおそれがある。
 
 ```bash
-cd app
-docker compose up -d --force-recreate caddy
+bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate caddy'
 ```
 
 ### 3.2 ページを使わずに配布する場合
