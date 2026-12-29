@@ -80,9 +80,12 @@ sudo reboot
 ## 3. リポジトリの取得
 
 ```bash
-git clone git@github.com:Mugi323/chiken.git chiken
+git clone -b <リリースブランチ> https://github.com/Mugi323/chiken.git chiken
 cd chiken/app
 ```
+
+`<リリースブランチ>` は [README](../../README.md#リリースブランチ) に書かれた今の安定版を指定する。`main` は開発用のため使わない。
+導入後に新しい版へ切り替える手順は [release-guide.md](release-guide.md) を参照。
 
 ## 4. 初回セットアップと起動
 
