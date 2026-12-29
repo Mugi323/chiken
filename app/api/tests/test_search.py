@@ -57,6 +57,7 @@ from chiken_api.search import (  # noqa: E402
     extract_keywords,
     keyword_condition,
     keyword_score,
+    normalize_text,
     rerank_chunks,
     rrf_fuse,
 )
@@ -190,6 +191,54 @@ def test_keyword_score_matches_ai_terms(keyword, text):
 )
 def test_keyword_score_does_not_match_inside_other_words(keyword, text):
     assert keyword_score(text, [keyword]) == 0
+
+
+@pytest.mark.parametrize(
+    ("query", "text"),
+    [
+        ("vscode", "VS Codeを開く"),
+        ("VS Code", "vscodeを開く"),
+        ("fine-tuning", "fine tuningの手順"),
+        ("fine-tuning", "finetuningの手順"),
+        ("fine tuning", "finetuningの手順"),
+        ("finetuning", "fine-tuningの手順"),
+        ("batch_size", "batch sizeを決める"),
+        ("RTX3090", "RTX 3090を使う"),
+        ("C++", "C++で書く"),
+        ("Ｃ＋＋", "c++で書く"),
+        ("サーバー", "サーバを再起動する"),
+        ("サーバ", "サーバーを再起動する"),
+    ],
+)
+def test_keywords_match_spelling_variants(query, text):
+    keywords = extract_keywords(query)
+    assert keyword_score(text, keywords) > 0
+    # Qdrantで候補を選ぶ条件にも、同じ書き方が含まれること。
+    texts = []
+    for condition in map(keyword_condition, keywords):
+        texts += [c.match.text for c in getattr(condition, "should", None) or [condition]]
+    assert any(t in normalize_text(text) for t in texts)
+
+
+@pytest.mark.parametrize(
+    ("query", "text"),
+    [
+        ("C++", "C言語で書く"),
+        ("C#", "C++で書く"),
+        ("VS Code", "libvscodeを消す"),
+        ("vscode", "tvs codecを使う"),
+        ("メモ", "目盛りを読む"),
+    ],
+)
+def test_keywords_do_not_match_different_words(query, text):
+    assert keyword_score(text, extract_keywords(query)) == 0
+
+
+def test_keyword_score_is_same_for_joined_and_separated_words():
+    keywords = extract_keywords("VS Codeの設定")
+    assert keywords == ["VS", "Code", "設定", "VS Code"]
+    assert keyword_score("VS Codeの設定", keywords) == 3
+    assert keyword_score("vscodeの設定", keywords) == 3
 
 
 def test_keyword_condition_matches_normalized_field():

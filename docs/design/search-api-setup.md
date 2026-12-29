@@ -60,6 +60,11 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
    - 1文字の漢字は、後ろに助詞・記号・文末が続くものだけを語とみなす（「鍵は」の「鍵」など）
    - 4文字以上の漢字の語は、2文字ずつの半分以上を含むチャンクにも一致する
      （「遠心分離機使用方法」で「遠心分離機の使用方法」が見つかる）
+   - 英単語の空白・ハイフン・下線の有無は区別しない（`vscode` と `VS Code`、`fine-tuning` と `fine tuning`）。
+     つなげて書いた語（`vscode`）は15文字までに限り、下線で区切った書き方（`vs_code`）には一致しない
+   - 末尾の長音の有無は区別しない（「サーバ」と「サーバー」。長音を含めて4文字以上の語）
+   - `C++`・`C#` のように、記号で終わる語も扱う
+   - カタカナと英語（「ファインチューニング」と `fine-tuning`）は、対応表を持たないため一致しない。Denseで補う
 3. **統合**: 2つの順位をRRF（Reciprocal Rank Fusion, k=60）で統合する
 4. **Rerank**: 統合後の上位 `API_HYBRID_CANDIDATES` 件をReranker（[reranker-setup.md](reranker-setup.md)）で並べ替える。
    `score` は関連度（0〜1）になる

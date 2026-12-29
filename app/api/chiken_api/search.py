@@ -127,6 +127,7 @@ def normalize_text(text: str) -> str:
 # 大半でキーワードになりにくいため対象外とする。
 _KEYWORD_PATTERN = re.compile(
     r"[A-Za-z0-9][A-Za-z0-9._+\-/]*[A-Za-z0-9]"  # 英数字（型番・試薬名・コマンド等）
+    r"|(?<![A-Za-z0-9])[A-Za-z][+#]{1,2}(?![A-Za-z0-9])"  # 記号で終わる語（C++・C#）
     r"|[ァ-ヺー]{2,}"  # カタカナ
     r"|[一-鿿々]{2,}"  # 漢字（々を含む）
 )
@@ -141,6 +142,10 @@ _SINGLE_KANJI_STOPWORDS = frozenset(
     "何方時事物者人私誰今中上下前後際為所等他分的次第回個件度日月年"
 )
 _MAX_KEYWORDS = 8
+# 空白で区切って書かれた、隣り合う英単語（「VS Code」）。重なりも拾うため先読みにする。
+_WORD_PAIR_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9._+\-/])(?=([A-Za-z][A-Za-z0-9]+ [A-Za-z][A-Za-z0-9]+)(?![A-Za-z0-9._+\-/]))"
+)
 
 _COMPOUND_PATTERN = re.compile(r"[一-鿿々]{4,}")
 
@@ -148,7 +153,8 @@ _COMPOUND_PATTERN = re.compile(r"[一-鿿々]{4,}")
 def extract_keywords(query: str) -> list[str]:
     """クエリからKeyword検索に使う語を取り出す（重複なし、最大8語）。
 
-    2文字以上の語を出現順に並べ、その後ろに1文字の漢字を置く（上限を超えたら1文字の方を捨てる）。
+    2文字以上の語を出現順に並べ、その後ろに1文字の漢字と、隣り合う英単語の組（「VS Code」）を置く
+    （上限を超えたら後ろから捨てる）。
     """
     query = unicodedata.normalize("NFKC", query)
     words = _KEYWORD_PATTERN.findall(query)
@@ -158,7 +164,7 @@ def extract_keywords(query: str) -> list[str]:
         if kanji not in _SINGLE_KANJI_STOPWORDS
     ]
     unique: dict[str, str] = {}
-    for word in words + singles:
+    for word in words + singles + _WORD_PAIR_PATTERN.findall(query):
         unique.setdefault(word.lower(), word)
     return list(unique.values())[:_MAX_KEYWORDS]
 
@@ -178,16 +184,40 @@ def _required_bigrams(bigrams: list[str]) -> int:
     return (len(bigrams) + 1) // 2
 
 
+def spelling_variants(keyword: str) -> list[str]:
+    """正規化済みの語と、区切り方や長音だけが違う書き方を返す。
+
+    - 「fine-tuning」: 「fine tuning」「finetuning」など
+    - 「vscode」: どこで区切るか分からないため、2文字以上ずつに分けたすべて（「vs code」など）。
+      条件が増えて遅くなるため、15文字までの語に限る
+    - 「vs code」（隣り合う英単語の組）: つなげた「vscode」だけ（分けた形は、各単語で一致する）
+    - 「サーバー」: 「サーバ」（「サーバー」にも一致する）
+    """
+    if re.fullmatch(r"[ァ-ヺー]{3,}ー", keyword):
+        return [keyword[:-1]]
+    if " " in keyword:
+        return [keyword.replace(" ", "")]
+    if re.fullmatch(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+", keyword):
+        replaced = [re.sub(r"[-_]", separator, keyword) for separator in ("-", "_", " ", "")]
+        return list(dict.fromkeys([keyword, *replaced]))
+    if re.fullmatch(r"[a-z][a-z0-9]{4,14}", keyword):
+        splits = range(2, len(keyword) - 1)
+        return [keyword, *(f"{keyword[:i]}{s}{keyword[i:]}" for i in splits for s in " -")]
+    return [keyword]
+
+
 def _includes(normalized_text: str, keyword: str) -> bool:
     """正規化済みの本文に語が含まれるか。英字の語は、別の英単語の途中には一致させない。
 
     「AI」が train に、「LoRA」が exploration に一致するのを防ぐ。3文字以下の語は後ろにも
     英字が続かないこと（複数形のsは除く）を求め、長い語は「Qwen」と「Qwen3」のような続きを許す。
     """
+    variants = spelling_variants(keyword)
     if not re.match(r"[a-z]", keyword):
-        return keyword in normalized_text
+        return any(v in normalized_text for v in variants)
     ending = r"(?!s?[a-rt-z]|ss)" if len(keyword) <= 3 else ""
-    return re.search(rf"(?<![a-z]){re.escape(keyword)}{ending}", normalized_text) is not None
+    pattern = "|".join(map(re.escape, variants))
+    return re.search(rf"(?<![a-z])(?:{pattern}){ending}", normalized_text) is not None
 
 
 def keyword_score(text: str, keywords: list[str]) -> float:
@@ -198,7 +228,11 @@ def keyword_score(text: str, keywords: list[str]) -> float:
     normalized = normalize_text(text)
     score = 0.0
     for keyword in map(normalize_text, keywords):
-        if _includes(normalized, keyword):
+        if " " in keyword:
+            # 「vscode」と書かれた文書を、「vs code」と書かれた文書と同じ点にする。
+            if _includes(normalized, keyword):
+                score += sum(not _includes(normalized, word) for word in keyword.split())
+        elif _includes(normalized, keyword):
             score += 1.0
         elif bigrams := compound_bigrams(keyword):
             matched = sum(1 for b in bigrams if b in normalized)
@@ -220,7 +254,8 @@ def keyword_condition(keyword: str) -> qmodels.FieldCondition | qmodels.Filter:
     keyword = normalize_text(keyword)
     bigrams = compound_bigrams(keyword)
     if not bigrams:
-        return _contains(keyword)
+        variants = [_contains(v) for v in spelling_variants(keyword)]
+        return variants[0] if len(variants) == 1 else qmodels.Filter(should=variants)
     # 語がそのまま含まれるチャンクは、2文字ずつもすべて含むため、この条件だけで足りる。
     return qmodels.Filter(
         min_should=qmodels.MinShould(
