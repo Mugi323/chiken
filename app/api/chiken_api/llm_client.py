@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 import httpx
 
 # Qwen3は思考モードを無効にしても、空の <think></think> を出力することがあるため取り除く。
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class LLMReply:
+    text: str
+    # max_tokens（またはコンテキスト長）の上限に達し、応答が途中で切れたか。
+    truncated: bool = False
 
 
 class LLMClient:
@@ -33,8 +41,8 @@ class LLMClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def chat(self, messages: list[dict[str, str]]) -> str:
-        """messagesを送り、応答本文を返す。
+    def chat(self, messages: list[dict[str, str]]) -> LLMReply:
+        """messagesを送り、応答本文と、途中で切れたかどうかを返す。
 
         Qwen3は既定で思考モードを使い、max_tokensを思考で使い切ると content が空になる
         （docs/design/llm-setup.md）。RAGでは思考は不要なため無効にする。
@@ -55,4 +63,4 @@ class LLMClient:
             raise RuntimeError(
                 f"LLM returned empty content (finish_reason={choice.get('finish_reason')})"
             )
-        return content
+        return LLMReply(content, truncated=choice.get("finish_reason") == "length")

@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from chiken_api.llm_client import LLMClient
+from chiken_api.llm_client import LLMClient, LLMReply
 
 
 def _client(handler, api_key="secret") -> LLMClient:
@@ -33,7 +33,7 @@ def test_chat_sends_messages_with_thinking_disabled_and_auth():
         return _response("答え[S1]")
 
     messages = [{"role": "user", "content": "質問"}]
-    assert _client(handler).chat(messages) == "答え[S1]"
+    assert _client(handler).chat(messages) == LLMReply("答え[S1]", truncated=False)
     assert seen["path"] == "/v1/chat/completions"
     assert seen["auth"] == "Bearer secret"
     assert seen["body"]["messages"] == messages
@@ -53,7 +53,12 @@ def test_chat_omits_auth_header_without_api_key():
 
 
 def test_chat_strips_empty_think_block():
-    assert _client(lambda r: _response("<think>\n\n</think>\n\n答え")).chat([]) == "答え"
+    assert _client(lambda r: _response("<think>\n\n</think>\n\n答え")).chat([]).text == "答え"
+
+
+def test_chat_reports_truncated_when_max_tokens_reached():
+    reply = _client(lambda r: _response("途中まで", finish_reason="length")).chat([])
+    assert reply == LLMReply("途中まで", truncated=True)
 
 
 def test_chat_raises_on_empty_content():
