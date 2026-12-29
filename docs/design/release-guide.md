@@ -15,6 +15,8 @@
   （[data-dir-setup.md](data-dir-setup.md)）。`app/scripts/lib.sh` の `compose` は、保存先の設定を自動で重ねる。
 - ブランチを切り替えたら、続けて3節の最後まで進める。途中で止めると、画面だけが新しく、APIが古い状態になる。
 - 切り替え中は使えない時間がある。利用者に知らせ、人の少ない時間に行う。
+  `embedding` を作り直すときは、準備ができるまでCaddyも待つため、数分間はOutlineも開けない。
+- コマンドは1行ずつ実行し、エラーが出たら次に進まない。
 
 ## 1. リリースブランチを作る（開発者のPC）
 
@@ -65,6 +67,7 @@ bash -c 'source ./app/scripts/lib.sh && compose up -d --no-deps --force-recreate
 ```
 
 - `start.sh` はイメージを作り直さないため、先に `compose build` を実行する。
+- `start.sh` が `embedding` の `Waiting` で止まって見えても、`Ctrl+C` を押さずに待つ（設定上は最大8分ほど）。
 - 最後の1行は、CaddyfileとBlueprintの変更を読み込ませるために必要。
 
 ## 4. 確認する
@@ -108,4 +111,5 @@ bash -c 'source ./app/scripts/lib.sh && compose up -d --no-deps --force-recreate
 
 ## 確認の状況
 
-この手順を通した実機での確認は、まだ行っていない（2026-12-29時点）。
+- 2026-12-30に、本番サーバを `release/v2-points` へ切り替え、3節と4節を確認した。検索の評価は、質問集がまだないため行っていない。
+- 5節（前の版に戻す手順）は、まだ実機で試していない。

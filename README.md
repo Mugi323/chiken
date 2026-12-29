@@ -77,27 +77,23 @@ chiken/
 
 ## リリースブランチ
 
-研究室サーバへの導入は、安定版ブランチ `release/v2-rag`
-（Phase 1〜4: Outline知識蓄積 + Semantic Search + 出典付きRAG回答）から行います。
+研究室サーバへの導入は、安定版ブランチ `release/v2-points`
+（タグ `v2.1.0`。Phase 1〜4に、貢献ポイント・バックアップと復元の練習などを加えた版）から行います。
 `main`は開発の最新状態を追跡するため、サーバ導入時は必ずリリースブランチを指定してください。
 
 ```bash
-git clone -b release/v2-rag https://github.com/Mugi323/chiken.git chiken
+git clone -b release/v2-points https://github.com/Mugi323/chiken.git chiken
 ```
 
-既存のサーバを `release/v1-no-rag` から切り替える場合:
-
-```bash
-git fetch origin
-git switch -c release/v2-rag --track origin/release/v2-rag
-```
+既存のサーバを切り替える場合は、[release-guide.md](docs/design/release-guide.md) の手順に従ってください
+（ブランチの切り替えだけでは、APIなどが古いまま残ります）。
 
 Phase 4ではLLM・Rerankerのモデル配置などが追加で必要です。
 [LLM](docs/design/llm-setup.md)・[Reranker](docs/design/reranker-setup.md)・
 [RAG](docs/design/rag-setup.md) の各手順を参照してください。
 
 Phase 1〜3のみの旧安定版（`release/v1-no-rag`）は廃止しました。その時点の状態は
-タグ `v1.0.0` で参照できます。
+タグ `v1.0.0` で参照できます。1つ前の安定版は `release/v2-rag`（タグ `v2.0.0`）です。
 
 導入手順は [docs/design/linux-server-deployment.md](docs/design/linux-server-deployment.md) を参照してください。
 
