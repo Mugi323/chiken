@@ -22,6 +22,19 @@ Chikenの中心はOutlineに保存された知識です。Phase 1ではOutline�
 
 最終形でも回答の正本はAIではなくOutline原文とし、検索結果・回答には原文タイトル・章・Outlineへのリンクを付けます。
 
+## システム構成
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/system_architecture_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/system_architecture_light.svg">
+    <img src="docs/images/system_architecture_light.svg" alt="Chikenのシステム構成図。ブラウザからCaddyを通って、Outline・Authentik・APIにつながる。文書はOutlineからIndexerを経て、EmbeddingとQdrantに渡る。質問はCaddyからAPIに届き、APIがEmbedding・Qdrant・Reranker・LLMを使って答える。" width="880">
+  </picture>
+</p>
+
+- **文書を索引に入れる流れ（緑の破線）**: IndexerがOutlineから全員閲覧可Collectionの公開済み文書を定期的に取り出し、EmbeddingでベクトルにしてQdrantへ保存します。
+- **質問に答える流れ（青の実線）**: APIがEmbeddingとQdrantで関連する文書を探します。検索はここまでで結果を返し、AI回答はさらにRerankerで並べ替え、LLMで出典付きの回答文を作ります。
+
 ## フェーズ構成
 
 | Phase | 名称 | 内容 | 主な技術 |
