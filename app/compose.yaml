@@ -150,6 +150,7 @@ services:
     # APIキー（LLAMA_API_KEY）はenv_file（config/docker.env、setup.shが自動生成）経由で渡す。
     # compose.yaml自体は ${VAR} 展開をしない設計のため、コマンド引数には書かない
     # （docs/design/scripts-usage.md参照）。
+    # --ctx-size を変えるときは、config/docker.env の LLM_CONTEXT_SIZE も同じ値にする（Issue #124）。
     command:
       [
         "--hf-repo", "Qwen/Qwen3-8B-GGUF",
