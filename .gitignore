@@ -14,6 +14,10 @@ data/
 models/
 backup/
 
+# 検索・RAG評価の質問セットと結果（研究室の文書の内容を含む。リポジトリは公開のため入れない）
+app/eval/questions.yaml
+app/eval/results/
+
 # ログ
 *.log
 logs/

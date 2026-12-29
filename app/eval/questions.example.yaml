@@ -2,8 +2,8 @@
 #
 # 使い方:
 #   1. このファイルを questions.yaml としてコピーする
-#      （questions.yaml は .gitignore 対象ではないため、研究室として蓄積したい場合は
-#       コピー後そのままコミットしてよい）。
+#      （研究室の文書の内容を含み、このリポジトリは公開されているため、questions.yaml は
+#       .gitignore でGit管理から外している。コミットしないこと）。
 #   2. 研究室の実際のOutline文書をもとに、20〜50問程度の「正解が分かっている質問」に
 #      差し替える。expected_urls には、その質問に対する正しい根拠文書のURLを1つ以上
 #      指定する（chiken-indexerがQdrantへ格納するurlと同じ形式・完全一致で判定される）。
@@ -14,16 +14,22 @@
 # expected_urls を空（[]）にした質問は「知識ベースに答えがない質問」として扱う。
 # 検索のRecall/MRRには含めず、--rag では「回答を控えたか」を評価する（Phase 4）。
 #
+# type（任意）は質問の種類。付けると種類別の成績も出る。名前は自由だが、次のように分けると
+# 弱点を見つけやすい: 通常 / 言い換え / 題名の語（本文にない語で聞く）/ 答えなし / 誤った前提
+#
 # 評価は「LLMの文章の上手さ」ではなく「必要な根拠文書を取得できたか」を測る
 # （Recall@k・MRR）。以下の3件はファイル形式を示すためのダミー例であり、
 # 実データではない。questions.yaml へコピーする際は削除して実際の質問に置き換えること。
 
 cases:
   - query: "（例）FlashAttentionを使うと学習が落ちる場合の対処法は？"
+    type: "通常"
     expected_urls:
       - "https://knowledge.lab.local/doc/flashattention-troubleshooting-xxxxxxxx"
   - query: "（例）A100でCUDA out of memoryが出たときの対処法は？"
+    type: "通常"
     expected_urls:
       - "https://knowledge.lab.local/doc/a100-oom-xxxxxxxx"
   - query: "（例）明日の研究室の天気は？"
+    type: "答えなし"
     expected_urls: []
