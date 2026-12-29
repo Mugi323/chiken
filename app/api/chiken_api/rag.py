@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from .llm_client import LLMReply
 from .search import Chunk, Reranker, SearchService, rerank_chunks
 
 logger = logging.getLogger("chiken-api")
@@ -44,7 +45,10 @@ ABSTAIN_ANSWER = (
 # 1件の根拠としてLLMに渡す本文の上限（チャンク長+オーバーラップより十分大きい値）。
 SOURCE_MAX_CHARS = 1500
 
-_CITATION = re.compile(r"\[S(\d+)\]")
+# [S1] のほか、LLMが [S1, S2] や [S1、S2] とまとめて書いたものも出典として扱う（Issue #120）。
+# 画面側（app/search-ui/app.js の CITATION_SOURCE）と同じ書式にそろえる。
+_CITATION = re.compile(r"\[S\d+(?:[\s,、，]+S\d+)*\]")
+_CITATION_NUMBER = re.compile(r"S(\d+)")
 
 # 会話履歴の1発言としてLLMに渡す本文の上限。履歴は文脈の把握に使うだけなので短めにする。
 HISTORY_MAX_CHARS = 1000
@@ -85,7 +89,7 @@ class Embedder(Protocol):
 
 
 class ChatModel(Protocol):
-    def chat(self, messages: list[dict[str, str]]) -> str: ...
+    def chat(self, messages: list[dict[str, str]]) -> LLMReply: ...
 
 
 @dataclass(frozen=True)
@@ -109,6 +113,8 @@ class RagAnswer:
     abstained: bool
     sources: list[Source]
     timings_ms: dict[str, int]
+    # LLMの出力が長さの上限に達し、回答が途中で切れているか。
+    truncated: bool = False
 
 
 class EmbeddingError(RuntimeError):
@@ -182,9 +188,10 @@ def extract_citations(answer: str, source_count: int) -> list[int]:
     """回答中の [Sn] を出現順・重複なしで返す（1始まり。範囲外の番号は無視する）。"""
     cited: list[int] = []
     for match in _CITATION.finditer(answer):
-        n = int(match.group(1))
-        if 1 <= n <= source_count and n not in cited:
-            cited.append(n)
+        for number in _CITATION_NUMBER.findall(match.group(0)):
+            n = int(number)
+            if 1 <= n <= source_count and n not in cited:
+                cited.append(n)
     return cited
 
 
@@ -225,7 +232,7 @@ class RagService:
         if history:
             started = time.perf_counter()
             try:
-                rewritten = self._llm.chat(build_rewrite_messages(question, history))
+                rewritten = self._llm.chat(build_rewrite_messages(question, history)).text
             except Exception as exc:
                 raise AIServiceError("llm error (query rewrite)") from exc
             query = parse_search_query(rewritten, fallback=question)
@@ -260,11 +267,12 @@ class RagService:
 
         started = time.perf_counter()
         try:
-            answer = self._llm.chat(build_messages(question, selected, history))
+            reply = self._llm.chat(build_messages(question, selected, history))
         except Exception as exc:
             raise AIServiceError("llm error") from exc
         timings["llm_ms"] = _elapsed_ms(started)
 
+        answer = reply.text
         cited = set(extract_citations(answer, len(selected)))
         sources = [
             Source(id=f"S{i}", chunk=chunk, cited=i in cited)
@@ -272,16 +280,24 @@ class RagService:
         ]
         abstained = is_no_answer(answer)
         logger.info(
-            "RAG: 履歴%d件, 根拠%d件（引用%d件）, abstained=%s, search=%dms rerank=%dms llm=%dms",
+            "RAG: 履歴%d件, 根拠%d件（引用%d件）, abstained=%s, truncated=%s, "
+            "search=%dms rerank=%dms llm=%dms",
             len(history),
             len(selected),
             len(cited),
             abstained,
+            reply.truncated,
             timings["search_ms"],
             timings["rerank_ms"],
             timings["llm_ms"],
         )
-        return RagAnswer(answer, abstained=abstained, sources=sources, timings_ms=timings)
+        return RagAnswer(
+            answer,
+            abstained=abstained,
+            sources=sources,
+            timings_ms=timings,
+            truncated=reply.truncated,
+        )
 
 
 def _elapsed_ms(started: float) -> int:

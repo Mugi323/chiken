@@ -137,6 +137,7 @@ class ChatResponse(BaseModel):
     question: str
     answer: str
     abstained: bool
+    truncated: bool
     sources: list[ChatSourceResponse]
     timings: dict[str, int]
 
@@ -224,6 +225,7 @@ def chat(request: ChatRequest) -> ChatResponse:
         question=question,
         answer=result.answer,
         abstained=result.abstained,
+        truncated=result.truncated,
         sources=[
             ChatSourceResponse(
                 id=s.id,

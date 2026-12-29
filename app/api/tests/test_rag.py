@@ -1,5 +1,6 @@
 import pytest
 
+from chiken_api.llm_client import LLMReply
 from chiken_api.rag import (
     ABSTAIN_ANSWER,
     HISTORY_MAX_CHARS,
@@ -91,6 +92,11 @@ def test_trim_history_keeps_recent_strips_citations_and_truncates():
     assert trim_history(history, max_messages=0) == []
 
 
+def test_trim_history_strips_grouped_citations():
+    history = [Turn("assistant", "58度です[S1, S2]。確認します[S1、S3]。")]
+    assert trim_history(history, max_messages=2) == [Turn("assistant", "58度です。確認します。")]
+
+
 def test_build_rewrite_messages_includes_conversation_and_question():
     messages = build_rewrite_messages(
         "その手順は？", [Turn("user", "PCRとは？"), Turn("assistant", "DNAを増やす方法です。")]
@@ -119,6 +125,18 @@ def test_system_prompt_states_design_principles():
 def test_extract_citations_ordered_unique_and_in_range():
     answer = "58度です[S2]。プライマーも確認します[S1][S2]。[S9]は存在しない。[S0]"
     assert extract_citations(answer, source_count=3) == [2, 1]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["58度です[S1, S2]。", "58度です[S1、S2]。", "58度です[S1，S2]。", "58度です[S1 S2]。"],
+)
+def test_extract_citations_reads_grouped_ids(answer):
+    assert extract_citations(answer, source_count=3) == [1, 2]
+
+
+def test_extract_citations_ignores_out_of_range_id_in_group():
+    assert extract_citations("答え[S2, S9]。", source_count=3) == [2]
 
 
 def test_extract_citations_none():
@@ -167,8 +185,16 @@ class _Reranker:
 
 
 class _LLM:
-    def __init__(self, answer="", error=None, rewrite="書き換えたクエリ", rewrite_error=None):
+    def __init__(
+        self,
+        answer="",
+        error=None,
+        rewrite="書き換えたクエリ",
+        rewrite_error=None,
+        truncated=False,
+    ):
         self.answer = answer
+        self.truncated = truncated
         self.error = error
         self.rewrite = rewrite
         self.rewrite_error = rewrite_error
@@ -180,11 +206,11 @@ class _LLM:
             self.rewrite_messages = messages
             if self.rewrite_error:
                 raise self.rewrite_error
-            return self.rewrite
+            return LLMReply(self.rewrite)
         self.messages = messages
         if self.error:
             raise self.error
-        return self.answer
+        return LLMReply(self.answer, truncated=self.truncated)
 
 
 def _service(chunks, ranked, llm, embedder=None, reranker=None, **kwargs):
@@ -216,6 +242,24 @@ def test_answer_marks_uncited_sources():
     llm = _LLM("答え[S2]。")
     result = _service(chunks, [(0, 0.9), (1, 0.8)], llm).answer("q")
     assert [(s.id, s.cited) for s in result.sources] == [("S1", False), ("S2", True)]
+
+
+def test_answer_marks_sources_cited_in_group():
+    chunks = [_chunk("a", 0), _chunk("b", 0), _chunk("c", 0)]
+    llm = _LLM("答え[S1, S3]。")
+    result = _service(chunks, [(0, 0.9), (1, 0.8), (2, 0.7)], llm).answer("q")
+    assert [(s.id, s.cited) for s in result.sources] == [
+        ("S1", True),
+        ("S2", False),
+        ("S3", True),
+    ]
+
+
+@pytest.mark.parametrize("truncated", [True, False])
+def test_answer_reports_whether_llm_output_was_truncated(truncated):
+    llm = _LLM("答え[S1]。続きは", truncated=truncated)
+    result = _service([_chunk("a", 0)], [(0, 0.9)], llm).answer("q")
+    assert result.truncated is truncated
 
 
 def test_answer_abstains_without_calling_llm_when_no_source_passes_threshold():

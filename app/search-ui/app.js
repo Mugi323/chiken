@@ -7,20 +7,28 @@
   // /chatに会話の文脈として送る直近の発言数（質問と回答で1往復2件）。API側でも件数を絞る。
   const HISTORY_MAX_MESSAGES = 6;
 
-  // 回答本文を、通常のテキストと出典参照（[S1] 等）に分ける。
+  // 出典参照の書式。[S1] のほか、LLMが [S1, S2] や [S1、S2] とまとめて書いたものも含む（Issue #120）。
+  // API側（app/api/chiken_api/rag.py の _CITATION）と同じ書式にそろえる。
+  const CITATION_SOURCE = "\\[S\\d+(?:[\\s,、，]+S\\d+)*\\]";
+  const CLOSING_FENCE = new RegExp(`^\\s*(\`{3,}|~{3,})\\s*((?:${CITATION_SOURCE}\\s*)*)$`);
+
+  // 回答本文を、通常のテキストと出典参照（[S1] 等）に分ける。まとめて書かれた出典は1件ずつに分ける。
   // sourceIdsに含まれない番号はテキストのまま残す（LLMが存在しない番号を書いた場合）。
   function splitCitations(answer, sourceIds) {
     const known = new Set(sourceIds);
     const parts = [];
-    const pattern = /\[(S\d+)\]/g;
+    const pattern = new RegExp(CITATION_SOURCE, "g");
     let last = 0;
     let match;
     while ((match = pattern.exec(answer)) !== null) {
-      if (!known.has(match[1])) continue;
+      const ids = match[0].match(/S\d+/g);
+      if (!ids.some((id) => known.has(id))) continue;
       if (match.index > last) {
         parts.push({ type: "text", value: answer.slice(last, match.index) });
       }
-      parts.push({ type: "cite", value: match[1] });
+      for (const id of ids) {
+        parts.push(known.has(id) ? { type: "cite", value: id } : { type: "text", value: `[${id}]` });
+      }
       last = pattern.lastIndex;
     }
     if (last < answer.length) {
@@ -54,7 +62,7 @@
         let after = "";
         for (i += 1; i < lines.length; i += 1) {
           // 閉じフェンスの後ろに出典（```[S1] など）が続く書き方も許す。
-          const close = lines[i].match(/^\s*(`{3,}|~{3,})\s*((?:\[S\d+\]\s*)*)$/);
+          const close = lines[i].match(CLOSING_FENCE);
           if (close && close[1][0] === marker[0] && close[1].length >= marker.length) {
             after = close[2].trim();
             break;
@@ -185,6 +193,7 @@
       role: "ai",
       answer: body.answer || "",
       abstained: Boolean(body.abstained),
+      truncated: Boolean(body.truncated),
       sources: (body.sources || []).map((s) => ({
         id: s.id,
         title: s.title,
@@ -194,6 +203,19 @@
       })),
       timings: body.timings || null,
     };
+  }
+
+  // 回答に付ける注意書きの種類を返す（Issue #120）。
+  // 本文も調べるのは、[S1, S2] を読み取れなかった頃に cited: false で保存された回答に出さないため。
+  function answerNotices(message) {
+    const notices = [];
+    if (message.truncated) notices.push("truncated");
+    const sources = message.sources || [];
+    const cited =
+      sources.some((s) => s.cited) ||
+      splitCitations(message.answer, sources.map((s) => s.id)).some((p) => p.type === "cite");
+    if (!message.abstained && !cited) notices.push("uncited");
+    return notices;
   }
 
   // 会話のメッセージ列を、/chatに送る履歴（古い順, 直近max件）にする。
@@ -260,6 +282,7 @@
       upsertConversation,
       parseConversations,
       toAiMessage,
+      answerNotices,
       buildChatHistory,
       createConversationStore,
     };
@@ -303,6 +326,11 @@
       emptyTitle: "研究室の知識を検索する",
       emptyBody: "キーワードや文章を入力すると、意味の近いOutlineの文書を探します。",
     },
+  };
+
+  const NOTICE_TEXT = {
+    truncated: "回答が長さの上限に達したため、途中で切れています。",
+    uncited: "この回答には出典が付いていません。内容が正しいか、元の文書で確認してください。",
   };
 
   let storage = null;
@@ -528,6 +556,10 @@
     const sources = message.sources || [];
 
     body.appendChild(renderAnswer(message.answer, sources.map((s) => s.id), messageIndex));
+
+    for (const notice of answerNotices(message)) {
+      body.appendChild(el("p", "answer-notice", NOTICE_TEXT[notice]));
+    }
 
     if (message.abstained && question) {
       const fallback = el("button", "answer-fallback", "通常の検索で探す →");

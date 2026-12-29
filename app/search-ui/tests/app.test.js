@@ -9,6 +9,7 @@ const {
   upsertConversation,
   parseConversations,
   toAiMessage,
+  answerNotices,
   buildChatHistory,
   createConversationStore,
 } = require("../app.js");
@@ -26,6 +27,32 @@ test("splits answer into text and known citations", () => {
 
 test("keeps unknown citation numbers as plain text", () => {
   assert.deepEqual(splitCitations("答え[S9]。", ["S1"]), [{ type: "text", value: "答え[S9]。" }]);
+});
+
+test("splits grouped citations into separate chips", () => {
+  for (const group of ["[S1, S2]", "[S1、S2]", "[S1，S2]", "[S1 S2]"]) {
+    assert.deepEqual(
+      splitCitations(`58度です${group}。`, ["S1", "S2"]),
+      [
+        { type: "text", value: "58度です" },
+        { type: "cite", value: "S1" },
+        { type: "cite", value: "S2" },
+        { type: "text", value: "。" },
+      ],
+      group
+    );
+  }
+});
+
+test("keeps unknown numbers in grouped citations as text", () => {
+  assert.deepEqual(splitCitations("答え[S1, S9]", ["S1"]), [
+    { type: "text", value: "答え" },
+    { type: "cite", value: "S1" },
+    { type: "text", value: "[S9]" },
+  ]);
+  assert.deepEqual(splitCitations("答え[S8, S9]", ["S1"]), [
+    { type: "text", value: "答え[S8, S9]" },
+  ]);
 });
 
 test("returns single text part when there are no citations", () => {
@@ -89,6 +116,10 @@ test("parseMarkdown handles indented, tilde, citation-suffixed and unclosed fenc
   assert.deepEqual(parseMarkdown("```\nmake\n``` [S1][S2]"), [
     { type: "code", lang: "", text: "make" },
     { type: "paragraph", text: "[S1][S2]" },
+  ]);
+  assert.deepEqual(parseMarkdown("```\nmake\n``` [S1, S2]"), [
+    { type: "code", lang: "", text: "make" },
+    { type: "paragraph", text: "[S1, S2]" },
   ]);
   assert.deepEqual(parseMarkdown("```sh\nmake\nmake install"), [
     { type: "code", lang: "sh", text: "make\nmake install" },
@@ -171,6 +202,37 @@ test("toAiMessage keeps fields needed for display and drops snippets", () => {
   assert.equal(message.role, "ai");
   assert.deepEqual(message.sources[0], { id: "S1", title: "PCR", url: "u", score: 0.9, cited: true });
   assert.deepEqual(message.timings, { llm: 1000 });
+  assert.equal(message.truncated, false);
+  assert.equal(toAiMessage({ answer: "途中", truncated: true }).truncated, true);
+});
+
+const aiMessage = (answer, extra) => ({
+  role: "ai",
+  answer,
+  abstained: false,
+  truncated: false,
+  sources: [{ id: "S1", cited: false }],
+  ...extra,
+});
+
+test("answerNotices warns about uncited and truncated answers", () => {
+  assert.deepEqual(answerNotices(aiMessage("58度です。")), ["uncited"]);
+  assert.deepEqual(
+    answerNotices(aiMessage("58度です[S1]。続き", { truncated: true, sources: [{ id: "S1", cited: true }] })),
+    ["truncated"]
+  );
+  assert.deepEqual(answerNotices(aiMessage("58度で", { truncated: true })), ["truncated", "uncited"]);
+});
+
+test("answerNotices is silent for cited and abstained answers", () => {
+  assert.deepEqual(answerNotices(aiMessage("58度です[S1]。", { sources: [{ id: "S1", cited: true }] })), []);
+  assert.deepEqual(answerNotices(aiMessage("資料からは分かりません。", { abstained: true })), []);
+});
+
+test("answerNotices handles messages saved before this change", () => {
+  // 以前は [S1, S2] を読み取れず、cited: false のまま保存されていた。truncated も無い。
+  const saved = { role: "ai", answer: "58度です[S1, S2]。", sources: [{ id: "S1", cited: false }] };
+  assert.deepEqual(answerNotices(saved), []);
 });
 
 function fakeStorage() {

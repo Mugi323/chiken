@@ -108,6 +108,7 @@ def test_chat_returns_answer_with_sources(monkeypatch):
     assert captured == {"question": "温度は？", "top_k": 3, "history": []}
     assert body["answer"] == "58度です[S1]。"
     assert body["abstained"] is False
+    assert body["truncated"] is False
     assert body["sources"] == [
         {
             "id": "S1",
@@ -121,6 +122,21 @@ def test_chat_returns_answer_with_sources(monkeypatch):
         }
     ]
     assert body["timings"] == {"search_ms": 10, "rerank_ms": 20, "llm_ms": 30}
+
+
+def test_chat_returns_truncated_flag(monkeypatch):
+    from chiken_api.rag import RagAnswer
+
+    monkeypatch.setattr(
+        main.rag_service,
+        "answer",
+        lambda question, top_k=None, history=None: RagAnswer(
+            "途中まで", abstained=False, sources=[], timings_ms={}, truncated=True
+        ),
+    )
+    resp = client.post("/chat", json={"question": "q"})
+    assert resp.status_code == 200
+    assert resp.json()["truncated"] is True
 
 
 def test_chat_passes_history(monkeypatch):

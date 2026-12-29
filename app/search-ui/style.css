@@ -573,6 +573,18 @@ h5.md-heading {
   color: var(--color-white);
 }
 
+/* 出典のない回答・途中で切れた回答の注意書き */
+.answer-notice {
+  margin: 0.5rem 0 0;
+  padding: 0.4rem 0.75rem;
+  border-left: 3px solid var(--color-accent-dark);
+  border-radius: 4px;
+  background: var(--color-active-bg);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
 .answer-fallback {
   margin-top: 0.5rem;
   padding: 0;

@@ -260,6 +260,7 @@ Content-Type: application/json
   "question": "PCRのアニーリング温度は何度にしていますか？",
   "answer": "標準プロトコルでは58度に設定しています[S1]。増幅しない場合は2度ずつ下げて再試行します[S2]。",
   "abstained": false,
+  "truncated": false,
   "sources": [
     {"id": "S1", "document_id": "…", "title": "PCR標準プロトコル",
      "url": "https://knowledge.lab.local/doc/…", "snippet": "…", "score": 0.97,
@@ -277,6 +278,7 @@ Content-Type: application/json
 - `sources` はLLMに渡した根拠（Rerank関連度の降順）。`cited` は回答中で `[Sn]` として引用されたかどうか。
 - `abstained: true` は回答を控えたことを表す。関連度が `RAG_MIN_RERANK_SCORE` 以上の根拠が1件もない
   場合（LLMは呼ばない、`sources` は空）と、LLMが「資料からは分かりません。」と答えた場合の2通り。
+- `truncated: true` は、LLMの出力が長さの上限に達し、回答が途中で切れていることを表す。
 - Reranker・LLMが利用できない場合は503を返す。`/search` はこれらに依存せず動作し続ける。
 
 
