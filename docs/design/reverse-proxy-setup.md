@@ -7,7 +7,7 @@ Issue #14で追加したCaddyコンテナは、`knowledge.lab.local`（Outline�
 `portal.lab.local/points/` にパスで配置している（Issue #90）。ただし、これらのホスト名は実在するドメインではないため、
 **名前解決の設定を別途行わないとどの端末からも `knowledge.lab.local` へアクセスできない**。
 
-前提: `app/compose.yaml` の `caddy` サービスが起動していること（`docker compose up -d`）。
+前提: `app/compose.yaml` の `caddy` サービスが起動していること（`./app/scripts/start.sh`）。
 
 ## 1. 名前解決の設定
 
@@ -87,7 +87,7 @@ macOS/Linuxを使う場合は、現時点では対応スクリプトを用意し
   されること。
 - LAN外（例: 研究室LANに接続していない回線）から
   `http(s)://<ホストPCのグローバル/WAN側IP>/` へアクセスできないこと。
-- `docker compose down` → `docker compose up -d` 後も上記が再現すること
+- `./app/scripts/stop.sh` → `./app/scripts/start.sh` の後も上記が再現すること
   （`caddy-data` named volumeを削除しない限り、同じルートCA・証明書が使われ続ける）。
 - 配布した `setup-client.bat` をWindows端末で実行し、hosts設定と証明書信頼の両方が
   1回の実行で完了することを確認済み。

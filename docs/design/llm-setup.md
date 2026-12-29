@@ -6,7 +6,7 @@ CUDA版イメージ・フルGPUオフロード構成を採用している。
 
 ## 前提
 
-- `docker compose up -d` で `llm` サービスが起動していること。
+- `./app/scripts/start.sh` で `llm` サービスが起動していること。
 - ホストにNVIDIA GPU・ドライバ・`nvidia-container-toolkit`が導入済みで、
   `docker info` の `Runtimes` に `nvidia` が含まれていること。
 
@@ -52,6 +52,6 @@ nvidia-smi --query-gpu=memory.used,memory.total --format=csv
   thinkingモードの無効化またはmax_tokensを十分大きく取る対応が必要。
 - GPU未搭載環境ではこのサービスは動作しない。design書4.5節の通りPhase 1〜3ではLLMは
   必須ではないため、GPU非搭載サーバでは `llm` サービスを起動しない運用も可能
-  （`docker compose up -d` から `llm` を除外する、または `docker compose stop llm`）。
+  （`start.sh` で起動した後に `docker compose stop llm` で止める）。
 - モデル選定は固定ではない（design書4.5節）。`--hf-repo` / `--hf-file` を変更すれば
   別モデルに切り替えられる。

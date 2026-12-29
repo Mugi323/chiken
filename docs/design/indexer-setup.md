@@ -10,7 +10,12 @@
    識別しやすいものにする）。
 3. 発行されたキーを `config/docker.env` の `OUTLINE_API_TOKEN` に設定する。
    **APIキーはOutlineの全データへアクセスできるため、パスワードと同様に扱うこと。**
-4. `docker compose up -d --force-recreate indexer` で反映する。
+4. リポジトリの一番上のフォルダで次を実行して反映する（`docker compose up` を直接使わない理由は
+   [scripts-usage.md](scripts-usage.md) の7節）。
+
+   ```bash
+   bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate indexer'
+   ```
 
 `docker.env` は `.gitignore` 対象のため、この値がGit管理下に入ることはない。
 
