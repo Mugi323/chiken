@@ -190,39 +190,25 @@ sudo systemctl enable docker
 可能であればサーバを実際に再起動し、`docker compose ps` で全コンテナが自動復帰することを
 確認する。
 
-## 8. ルートCA証明書の取り出しとクライアント配布物の準備
+## 8. 端末の初期設定ページの確認
 
-[reverse-proxy-setup.md](reverse-proxy-setup.md) 3節の手順で証明書を取り出す。
+Windows PCの初期設定に使う `setup-client.bat` とルート証明書は、サーバが
+`http://<サーバのLAN内IP>/` で配信する（詳細: [reverse-proxy-setup.md](reverse-proxy-setup.md) 3節）。
+証明書の取り出しや `HOST_IP` の書き換えは要らない。
 
-```bash
-cd ~/chiken/app
-docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > chiken-root-ca.crt
-```
-
-`app/scripts/setup-client.bat` をコピーし、冒頭の `HOST_IP` を1節で確認した
-`<サーバのLAN内IP>` に書き換える。
-
-```bat
-set HOST_IP=192.0.2.1
-```
-↓
-```bat
-set HOST_IP=<サーバのLAN内IP>
-```
-
-`chiken-root-ca.crt` と書き換え済みの `setup-client.bat` を同じフォルダにまとめ、
-研究室内共有フォルダ等でWindows PCへ配布する。
+LAN内のPCのブラウザで `http://<サーバのLAN内IP>/` を開き、ページが表示されることを確認して、
+このURLを利用者へ伝える。`<サーバのLAN内IP>` は1節で確認したもの。
 
 ## 9. Windows PC側のセットアップと接続確認
 
-各Windows PCで、配布された2ファイルを同じフォルダに置き、`setup-client.bat` を
+各Windows PCで `http://<サーバのLAN内IP>/` を開き、`setup-client.bat` をダウンロードして
 **管理者として実行**する。完了後、ブラウザを再起動して `https://knowledge.lab.local` に
 アクセスし、証明書エラーなくOutlineのログイン画面が表示されることを確認する。
 
 `setup-client.bat` はhostsに既にある同名エントリ（`127.0.0.1` 向けや旧IP向け）を削除してから
-`HOST_IP` の行を追記し直す（元のhostsは `hosts.chiken.bak` としてhostsと同じフォルダに退避される）。
-そのためサーバのIPが変わった場合も、`HOST_IP` を書き換えたバッチを再実行すればよい。
-`HOST_IP` が初期値 `192.0.2.1` のままだとエラーで停止する。
+`HOST_IP`（ダウンロード時に使ったIP）の行を追記し直す（元のhostsは `hosts.chiken.bak` として
+hostsと同じフォルダに退避される）。そのためサーバのIPが変わった場合は、新しいIPのページから
+ダウンロードし直して再実行すればよい。
 
 接続対象はLAN内（研究室ネットワーク）のPCのみ。ログインには各メンバーのAuthentikユーザーが
 必要なので、配布前にAuthentik管理画面で作成しておく。
@@ -252,4 +238,4 @@ macOS/Linuxクライアントの場合は、[reverse-proxy-setup.md](reverse-pro
   運用している。
 - サーバのLAN内IPが変わった場合、Windows PC側のhosts設定・ルートCA信頼は影響を受けない
   （hosts側のIP更新のみで足りる）が、`caddy-data` named volumeを削除した場合はルートCAが
-  再生成されるため、8〜9節の手順をやり直す必要がある。
+  再生成されるため、9節の手順をやり直す必要がある。

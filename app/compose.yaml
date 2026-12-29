@@ -270,8 +270,8 @@ services:
   # knowledge.lab.local -> Outline、auth.lab.local -> Authentik、
   # portal.lab.local -> Chiken ポータル（Outline/Search選択画面, Issue #40）
   # （/search/ 配下は Chiken Search（Issue #36, #90）、/points/ 配下は Chiken Points（Issue #77））
-  # へルーティングする。Caddy内部CAでHTTPS化し、80番はHTTPSへのリダイレクト専用
-  # （自動HTTPS機能）として使う。ホストのファイアウォールでLAN外からの80/443番アクセスを
+  # へルーティングする。Caddy内部CAでHTTPS化し、80番はHTTPSへのリダイレクト
+  # （自動HTTPS機能）と、IPで開いたときの端末初期設定ページ（Issue #105）に使う。ホストのファイアウォールでLAN外からの80/443番アクセスを
   # 遮断すること（研究室LANからのみ許可、docs/design/reverse-proxy-setup.md参照）。
   caddy:
     image: caddy:2.10-alpine
@@ -284,6 +284,8 @@ services:
       - ./search-ui:/srv/search-ui:ro
       - ./portal:/srv/portal:ro
       - ./points-ui:/srv/points-ui:ro
+      - ./client-setup:/srv/client-setup:ro
+      - ./scripts/setup-client.bat:/srv/client-scripts/setup-client.bat:ro
       - caddy-data:/data
     depends_on:
       - outline
