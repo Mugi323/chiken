@@ -17,11 +17,19 @@ from .normalize import normalize_text
 # 再索引時に同じ文書・同じchunk_indexなら同じpoint IDになり、upsertで上書きされる。
 _POINT_NAMESPACE = uuid.UUID("d9b1c8b2-6e2b-4f2a-9a9d-2a6a6f3b7a10")
 
-# chiken-apiのKeyword検索が部分一致に使うpayloadフィールド（正規化した本文）。
+# chiken-apiのKeyword検索が部分一致に使うpayloadフィールド（正規化したタイトルと本文）。
 # 全文インデックスは作らない。作るとQdrantは部分一致ではなく単語単位で照合する。
 # multilingual tokenizerは漢字だけの語（「温度」など）を文中と違う区切り方にするため、
 # 一致しなくなる（Issue #119）。
 KEYWORD_FIELD = "text_normalized"
+
+
+def titled_text(title: str, text: str) -> str:
+    """検索対象にする文章。タイトルにしか書かれていない語でも見つかるよう、先頭にタイトルを付ける。
+
+    chiken-api（app/api/chiken_api/search.py の Chunk.titled_text）と同じ形にそろえる。
+    """
+    return f"{title}\n\n{text}" if title else text
 
 
 def point_id(document_id: str, chunk_index: int) -> str:
@@ -114,7 +122,7 @@ class QdrantStore:
                     "updated_at": updated_at,
                     "chunk_index": i,
                     "text": chunk,
-                    KEYWORD_FIELD: normalize_text(chunk),
+                    KEYWORD_FIELD: normalize_text(titled_text(title, chunk)),
                 },
             )
             for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))

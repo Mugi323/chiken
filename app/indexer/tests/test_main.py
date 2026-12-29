@@ -26,9 +26,11 @@ class FakeEmbedding:
     def __init__(self):
         self.fail_on = None
         self.calls = 0
+        self.texts = []
 
     def embed(self, texts):
         self.calls += 1
+        self.texts.extend(texts)
         if self.fail_on and any(self.fail_on in t for t in texts):
             raise RuntimeError("embedding failed")
         return [[1.0, 0.0] for _ in texts]
@@ -67,6 +69,13 @@ def test_unchanged_document_is_not_embedded_again(store):
     assert cycle(outline, embedding, store) == 0
     assert embedding.calls == 1
     assert indexed(store, "a")[0]["url"] == "https://k.test/doc/a"
+
+
+def test_title_is_embedded_but_not_stored_in_text(store):
+    embedding = FakeEmbedding()
+    cycle(FakeOutline([doc("a", text="本文", title="GPUの予約")]), embedding, store)
+    assert embedding.texts == ["GPUの予約\n\n本文"]
+    assert texts(store, "a") == ["本文"]
 
 
 def test_title_only_change_is_reflected(store):

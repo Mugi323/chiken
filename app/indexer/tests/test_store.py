@@ -67,7 +67,7 @@ def test_replace_document_stores_original_and_normalized_text():
     _store(fake).replace_document(
         document_id="d",
         collection_id="c",
-        title="t",
+        title="ＧＰＵの予約",
         url="u",
         content_hash="h",
         updated_at="",
@@ -76,4 +76,4 @@ def test_replace_document_stores_original_and_normalized_text():
     )
     [point] = fake.upserted
     assert point.payload["text"] == "ＰＣＲとｻｰﾊﾞ"
-    assert point.payload["text_normalized"] == "pcrとサーバ"
+    assert point.payload["text_normalized"] == "gpuの予約\n\npcrとサーバ"

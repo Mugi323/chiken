@@ -6,7 +6,8 @@ import json
 # 索引の作り方の版。同じ文書から作られる索引の中身が変わる修正をしたら1つ上げる
 # （次のサイクルで全文書が索引化し直される）。
 # 2: Keyword検索用に正規化した本文（text_normalized）を持たせる（Issue #119）
-INDEX_FORMAT_VERSION = 2
+# 3: タイトルをEmbeddingと text_normalized に含める（Issue #118）
+INDEX_FORMAT_VERSION = 3
 
 
 def content_hash(title: str, url: str, text: str) -> str:

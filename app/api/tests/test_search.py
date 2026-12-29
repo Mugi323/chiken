@@ -263,6 +263,14 @@ def test_keyword_chunks_ranks_by_number_of_matched_keywords():
     assert len(qdrant.scroll_filter.should) == 2
 
 
+def test_keyword_chunks_matches_title_only_word():
+    point = _point("a", 0, "本文には書かれていない")
+    point.payload["title"] = "GPUサーバの予約"
+    chunks = SearchService(_FakeQdrant(scroll_points=[point]), "col").keyword_chunks(["予約"], 10)
+    assert [(c.document_id, c.score) for c in chunks] == [("a", 1.0)]
+    assert chunks[0].text == "本文には書かれていない"
+
+
 def test_keyword_chunks_without_keywords_does_not_query():
     qdrant = _FakeQdrant()
     assert SearchService(qdrant, "col").keyword_chunks([], limit=10) == []

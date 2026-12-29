@@ -53,7 +53,7 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 1. **Dense**: クエリのEmbeddingでQdrantを検索し、上位 `API_HYBRID_CANDIDATES` 件（既定20）のチャンクを取る
 2. **Keyword**: クエリから漢字・カタカナ・英数字の連続を抜き出し（ひらがなは除く。最大8語）、
-   いずれかを含むチャンクを、正規化した本文（`text_normalized`）の部分一致で探す。
+   いずれかを含むチャンクを、正規化したタイトルと本文（`text_normalized`）の部分一致で探す。
    含むキーワードの種類数が多い順に、上位 `API_HYBRID_CANDIDATES` 件を取る
    - 全角と半角、英字の大文字と小文字は、クエリと本文の両方で区別しない
    - 英字の語は、別の英単語の途中には一致させない（「AI」は train に一致しない）

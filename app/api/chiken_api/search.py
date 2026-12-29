@@ -45,6 +45,11 @@ class Chunk:
     def key(self) -> tuple[str, int]:
         return (self.document_id, self.chunk_index)
 
+    @property
+    def titled_text(self) -> str:
+        """タイトルを付けた本文。chiken-indexerが検索対象にする文章（store.py）と同じ形。"""
+        return f"{self.title}\n\n{self.text}" if self.title else self.text
+
 
 class _PointLike(Protocol):
     payload: dict[str, Any] | None
@@ -105,7 +110,8 @@ def dedupe_by_document(hits: list[_ScoredPointLike], limit: int) -> list[SearchR
     return dedupe_chunks(chunks, limit)
 
 
-# indexerが保存する、正規化済みの本文（app/indexer/chiken_indexer/store.py の KEYWORD_FIELD）。
+# indexerが保存する、正規化済みのタイトルと本文
+# （app/indexer/chiken_indexer/store.py の KEYWORD_FIELD）。
 KEYWORD_FIELD = "text_normalized"
 
 
@@ -280,7 +286,7 @@ class SearchService:
         return [c for p in response.points if (c := point_to_chunk(p, p.score)) is not None]
 
     def keyword_chunks(self, keywords: list[str], limit: int) -> list[Chunk]:
-        """いずれかのキーワードを含むチャンクを、含むキーワードの種類数の多い順に返す。"""
+        """いずれかのキーワードをタイトルか本文に含むチャンクを、含むキーワードの種類数の多い順に返す。"""
         if not keywords:
             return []
         points, _ = self._qdrant.scroll(
@@ -293,7 +299,7 @@ class SearchService:
             with_vectors=False,
         )
         chunks = [c for p in points if (c := point_to_chunk(p, 0.0)) is not None]
-        scored = [replace(c, score=keyword_score(c.text, keywords)) for c in chunks]
+        scored = [replace(c, score=keyword_score(c.titled_text, keywords)) for c in chunks]
         scored = [c for c in scored if c.score > 0]
         scored.sort(key=lambda c: c.score, reverse=True)
         return scored[:limit]

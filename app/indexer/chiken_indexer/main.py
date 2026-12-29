@@ -14,7 +14,7 @@ from .chunking import chunk_text
 from .embedding_client import EmbeddingClient
 from .hashing import content_hash
 from .outline_client import OutlineClient, OutlineDocument
-from .store import QdrantStore
+from .store import QdrantStore, titled_text
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] [%(levelname)s] %(message)s")
 logger = logging.getLogger("chiken-indexer")
@@ -50,7 +50,8 @@ def index_document(
         return
 
     # Embeddingが成功してから索引に触れる（失敗しても古い索引で検索できるように）。
-    vectors = embedding.embed(chunks)
+    # 保存する本文は画面の抜粋に使うため、タイトルを付けるのはEmbeddingに渡す文章だけにする。
+    vectors = embedding.embed([titled_text(document.title, c) for c in chunks])
     store.replace_document(
         document_id=document.id,
         collection_id=document.collection_id,
