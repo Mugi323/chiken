@@ -11,12 +11,17 @@ import uuid
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
 
+from .normalize import normalize_text
+
 # document_id + chunk_index から決定論的にpoint IDを作るための固定名前空間。
 # 再索引時に同じ文書・同じchunk_indexなら同じpoint IDになり、upsertで上書きされる。
 _POINT_NAMESPACE = uuid.UUID("d9b1c8b2-6e2b-4f2a-9a9d-2a6a6f3b7a10")
 
-# chiken-apiのKeyword検索が全文マッチに使うpayloadフィールド。
-TEXT_INDEX_FIELD = "text"
+# chiken-apiのKeyword検索が部分一致に使うpayloadフィールド（正規化した本文）。
+# 全文インデックスは作らない。作るとQdrantは部分一致ではなく単語単位で照合する。
+# multilingual tokenizerは漢字だけの語（「温度」など）を文中と違う区切り方にするため、
+# 一致しなくなる（Issue #119）。
+KEYWORD_FIELD = "text_normalized"
 
 
 def point_id(document_id: str, chunk_index: int) -> str:
@@ -42,26 +47,6 @@ class QdrantStore:
                     size=self._vector_size, distance=qmodels.Distance.COSINE
                 ),
             )
-        self.ensure_text_index()
-
-    def ensure_text_index(self) -> None:
-        """Keyword検索（Phase 4 Hybrid検索）用に、本文(text)の全文インデックスを作る。
-
-        multilingual tokenizerは日本語の単語分割に対応する。Phase 3で作成済みの
-        collectionにも後から追加できるよう、インデックスが無い場合だけ作成する。
-        """
-        info = self._client.get_collection(self._collection)
-        if TEXT_INDEX_FIELD in (info.payload_schema or {}):
-            return
-        self._client.create_payload_index(
-            collection_name=self._collection,
-            field_name=TEXT_INDEX_FIELD,
-            field_schema=qmodels.TextIndexParams(
-                type=qmodels.TextIndexType.TEXT,
-                tokenizer=qmodels.TokenizerType.MULTILINGUAL,
-                lowercase=True,
-            ),
-        )
 
     def is_up_to_date(self, document_id: str, content_hash: str) -> bool:
         """文書の全チャンクが、指定したcontent_hashの内容で索引化済みか。
@@ -129,6 +114,7 @@ class QdrantStore:
                     "updated_at": updated_at,
                     "chunk_index": i,
                     "text": chunk,
+                    KEYWORD_FIELD: normalize_text(chunk),
                 },
             )
             for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))

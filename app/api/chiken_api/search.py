@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
@@ -104,6 +105,18 @@ def dedupe_by_document(hits: list[_ScoredPointLike], limit: int) -> list[SearchR
     return dedupe_chunks(chunks, limit)
 
 
+# indexerが保存する、正規化済みの本文（app/indexer/chiken_indexer/store.py の KEYWORD_FIELD）。
+KEYWORD_FIELD = "text_normalized"
+
+
+def normalize_text(text: str) -> str:
+    """全角英数字・半角カタカナなどの違いと、英字の大文字小文字をそろえる。
+
+    chiken-indexer（app/indexer/chiken_indexer/normalize.py）と同じ処理にそろえる。
+    """
+    return unicodedata.normalize("NFKC", text).lower()
+
+
 # 漢字・カタカナ・英数字の連続をキーワードとして取り出す。ひらがなは助詞・活用語尾が
 # 大半でキーワードになりにくいため対象外とする。
 _KEYWORD_PATTERN = re.compile(
@@ -111,29 +124,103 @@ _KEYWORD_PATTERN = re.compile(
     r"|[ァ-ヺー]{2,}"  # カタカナ
     r"|[一-鿿々]{2,}"  # 漢字（々を含む）
 )
+# 1文字の漢字は「使い方」「動かない」のような語の一部であることが多い。後ろが助詞・記号・文末の
+# ものだけを語とみなす（「落とす」「上がる」のように、助詞と同じ文字で始まる活用語尾は除く）。
+_SINGLE_KANJI_PATTERN = re.compile(
+    r"(?<![一-鿿々0-9])[一-鿿](?![一-鿿々])"
+    r"(?=$|[^ぁ-ん]|[はをにのでもへ]|が(?![らりるれろっ])|と(?![すしさせそ]))"
+)
+# 1文字では文書を絞り込めない漢字（疑問詞・代名詞・形式名詞・助数詞など）。
+_SINGLE_KANJI_STOPWORDS = frozenset(
+    "何方時事物者人私誰今中上下前後際為所等他分的次第回個件度日月年"
+)
 _MAX_KEYWORDS = 8
+
+_COMPOUND_PATTERN = re.compile(r"[一-鿿々]{4,}")
 
 
 def extract_keywords(query: str) -> list[str]:
-    """クエリからKeyword検索に使う語を取り出す（出現順・重複なし、最大8語）。"""
-    keywords: list[str] = []
-    seen: set[str] = set()
-    for match in _KEYWORD_PATTERN.finditer(query):
-        word = match.group(0)
-        folded = word.lower()
-        if folded in seen:
-            continue
-        seen.add(folded)
-        keywords.append(word)
-        if len(keywords) >= _MAX_KEYWORDS:
-            break
-    return keywords
+    """クエリからKeyword検索に使う語を取り出す（重複なし、最大8語）。
+
+    2文字以上の語を出現順に並べ、その後ろに1文字の漢字を置く（上限を超えたら1文字の方を捨てる）。
+    """
+    query = unicodedata.normalize("NFKC", query)
+    words = _KEYWORD_PATTERN.findall(query)
+    singles = [
+        kanji
+        for kanji in _SINGLE_KANJI_PATTERN.findall(query)
+        if kanji not in _SINGLE_KANJI_STOPWORDS
+    ]
+    unique: dict[str, str] = {}
+    for word in words + singles:
+        unique.setdefault(word.lower(), word)
+    return list(unique.values())[:_MAX_KEYWORDS]
 
 
-def keyword_score(text: str, keywords: list[str]) -> int:
-    """textに含まれるキーワードの種類数（英字は大文字小文字を区別しない）。"""
-    folded = text.lower()
-    return sum(1 for kw in keywords if kw.lower() in folded)
+def compound_bigrams(keyword: str) -> list[str]:
+    """4文字以上の漢字の語を、2文字ずつに分ける（それ以外の語は空）。
+
+    「遠心分離機使用方法」で「遠心分離機の使用方法」を見つけるため、辞書を使わずに
+    部分的な一致を調べる。
+    """
+    if not _COMPOUND_PATTERN.fullmatch(keyword):
+        return []
+    return list(dict.fromkeys(keyword[i : i + 2] for i in range(len(keyword) - 1)))
+
+
+def _required_bigrams(bigrams: list[str]) -> int:
+    return (len(bigrams) + 1) // 2
+
+
+def _includes(normalized_text: str, keyword: str) -> bool:
+    """正規化済みの本文に語が含まれるか。英字の語は、別の英単語の途中には一致させない。
+
+    「AI」が train に、「LoRA」が exploration に一致するのを防ぐ。3文字以下の語は後ろにも
+    英字が続かないこと（複数形のsは除く）を求め、長い語は「Qwen」と「Qwen3」のような続きを許す。
+    """
+    if not re.match(r"[a-z]", keyword):
+        return keyword in normalized_text
+    ending = r"(?!s?[a-rt-z]|ss)" if len(keyword) <= 3 else ""
+    return re.search(rf"(?<![a-z]){re.escape(keyword)}{ending}", normalized_text) is not None
+
+
+def keyword_score(text: str, keywords: list[str]) -> float:
+    """textに含まれるキーワードの種類数。
+
+    長い漢字の語は、そのまま含まれなくても2文字ずつの半分以上が含まれれば、その割合を加える。
+    """
+    normalized = normalize_text(text)
+    score = 0.0
+    for keyword in map(normalize_text, keywords):
+        if _includes(normalized, keyword):
+            score += 1.0
+        elif bigrams := compound_bigrams(keyword):
+            matched = sum(1 for b in bigrams if b in normalized)
+            if matched >= _required_bigrams(bigrams):
+                score += matched / len(bigrams)
+    return score
+
+
+def _contains(text: str) -> qmodels.FieldCondition:
+    # 全文インデックスの無いフィールドへのMatchTextは、部分一致になる。
+    return qmodels.FieldCondition(key=KEYWORD_FIELD, match=qmodels.MatchText(text=text))
+
+
+def keyword_condition(keyword: str) -> qmodels.FieldCondition | qmodels.Filter:
+    """keyword_scoreが0より大きくなりうるチャンクを選ぶ、Qdrantの条件。
+
+    英単語の途中への一致も含むため、選んだ後にkeyword_scoreで除く。
+    """
+    keyword = normalize_text(keyword)
+    bigrams = compound_bigrams(keyword)
+    if not bigrams:
+        return _contains(keyword)
+    # 語がそのまま含まれるチャンクは、2文字ずつもすべて含むため、この条件だけで足りる。
+    return qmodels.Filter(
+        min_should=qmodels.MinShould(
+            conditions=[_contains(b) for b in bigrams], min_count=_required_bigrams(bigrams)
+        )
+    )
 
 
 def rrf_fuse(rankings: list[list[Chunk]], k: int = 60) -> list[Chunk]:
@@ -166,7 +253,7 @@ class SearchService:
         qdrant: QdrantClient,
         collection: str,
         overfetch_factor: int = 5,
-        keyword_scan_limit: int = 200,
+        keyword_scan_limit: int = 1000,
     ) -> None:
         self._qdrant = qdrant
         self._collection = collection
@@ -199,17 +286,14 @@ class SearchService:
         points, _ = self._qdrant.scroll(
             collection_name=self._collection,
             scroll_filter=qmodels.Filter(
-                should=[
-                    qmodels.FieldCondition(key="text", match=qmodels.MatchText(text=kw))
-                    for kw in keywords
-                ]
+                should=[keyword_condition(kw) for kw in keywords]
             ),
             limit=self._keyword_scan_limit,
             with_payload=True,
             with_vectors=False,
         )
         chunks = [c for p in points if (c := point_to_chunk(p, 0.0)) is not None]
-        scored = [replace(c, score=float(keyword_score(c.text, keywords))) for c in chunks]
+        scored = [replace(c, score=keyword_score(c.text, keywords)) for c in chunks]
         scored = [c for c in scored if c.score > 0]
         scored.sort(key=lambda c: c.score, reverse=True)
         return scored[:limit]
