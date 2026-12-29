@@ -16,9 +16,12 @@ Dockerコンテナの起動/停止操作は含まない（サーバは常時起�
 
 ## 1. サーバ側の起動確認
 
+コマンドはリポジトリの一番上のフォルダで実行する（`docker compose up` を直接使わない理由は
+[scripts-usage.md](scripts-usage.md) の7節）。
+
 ```bash
-docker compose up -d --force-recreate caddy
-docker compose ps caddy
+bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate caddy'
+docker compose -f app/compose.yaml ps caddy
 ```
 
 ## 2. ブラウザでの確認

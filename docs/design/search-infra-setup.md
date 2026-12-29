@@ -6,7 +6,7 @@
 
 ## 前提
 
-`./app/scripts/start.sh` 等で `docker compose up -d` 済みであること。
+`./app/scripts/start.sh` で起動済みであること。
 
 ## 1. コンテナの起動確認
 
