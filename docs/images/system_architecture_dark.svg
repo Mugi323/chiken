@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 680" width="880" height="680" role="img" aria-labelledby="title desc">
+  <title id="title">Chikenのシステム構成図</title>
+  <desc id="desc">ブラウザからCaddyを通って各サービスへつながる。文書はOutlineからIndexerを経てEmbeddingとQdrantへ、質問はCaddyからAPIを経てEmbedding、Qdrant、Reranker、LLMへ流れる。</desc>
+  <style>
+    text { font-family: "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif; text-anchor: middle; fill: #f0f6fc; }
+    .name { font-size: 17px; font-weight: 600; }
+    .sub { font-size: 13px; fill: #b1bac4; }
+    .left { text-anchor: start; }
+    .bg { fill: #0d1117; }
+    .server { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; }
+    .box { fill: #212830; stroke: #9198a1; stroke-width: 1.5; }
+    .page { fill: #3d444d; stroke: none; }
+    .line { fill: none; stroke: #9198a1; stroke-width: 1.5; }
+    .index { fill: none; stroke: #3fb950; stroke-width: 3; stroke-dasharray: 8 5; }
+    .ask { fill: none; stroke: #58a6ff; stroke-width: 3; }
+    .t-index { font-size: 14px; font-weight: 600; fill: #3fb950; }
+    .t-ask { font-size: 14px; font-weight: 600; fill: #58a6ff; }
+    .h-line { fill: #9198a1; }
+    .h-index { fill: #3fb950; }
+    .h-ask { fill: #58a6ff; }
+  </style>
+  <defs>
+    <marker id="a-line" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path class="h-line" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="a-index" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="12" refY="7" orient="auto"><path class="h-index" d="M0 0L13 7L0 14z"/></marker>
+    <marker id="a-ask" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="12" refY="7" orient="auto"><path class="h-ask" d="M0 0L13 7L0 14z"/></marker>
+  </defs>
+
+  <rect class="bg" width="880" height="680" rx="8"/>
+  <rect class="server" x="10" y="96" width="860" height="574" rx="10"/>
+
+  <!-- 利用者とCaddy -->
+  <rect class="box" x="210" y="14" width="642" height="44" rx="8"/>
+  <text class="name" x="531" y="42">利用者のブラウザ</text>
+  <rect class="box" x="28" y="112" width="824" height="72" rx="8"/>
+  <text class="name left" x="46" y="143">Caddy</text>
+  <text class="sub left" x="46" y="166">入口・画面の配信</text>
+  <rect class="page" x="400" y="126" width="120" height="44" rx="6"/>
+  <text class="name" x="460" y="154">ポータル</text>
+  <rect class="page" x="540" y="126" width="170" height="44" rx="6"/>
+  <text class="name" x="625" y="154">検索 / AI回答</text>
+  <rect class="page" x="730" y="126" width="106" height="44" rx="6"/>
+  <text class="name" x="783" y="154">Points</text>
+
+  <!-- 灰色の線：そのほかの接続 -->
+  <path class="line" d="M345 58V111" marker-end="url(#a-line)"/>
+  <text class="sub left" x="355" y="82">HTTPS</text>
+  <path class="line" d="M88 184V249" marker-end="url(#a-line)"/>
+  <path class="line" d="M345 184V249" marker-end="url(#a-line)"/>
+  <path class="line" d="M783 184V249" marker-end="url(#a-line)"/>
+  <path class="line" d="M210 280H149" marker-end="url(#a-line)"/>
+  <text class="sub" x="179" y="270">ログイン</text>
+  <path class="line" d="M560 280H481" marker-end="url(#a-line)"/>
+  <text class="sub" x="521" y="270">Points集計</text>
+  <path class="line" d="M88 310V373" marker-end="url(#a-line)"/>
+  <path class="line" d="M230 310V373" marker-end="url(#a-line)"/>
+  <path class="line" d="M345 310V373" marker-end="url(#a-line)"/>
+
+  <!-- 緑の破線：文書を索引に入れる流れ -->
+  <path class="index" d="M430 310V513" marker-end="url(#a-index)"/>
+  <text class="t-index left" x="442" y="350">公開文書</text>
+  <path class="index" d="M480 545H510V490H538" marker-end="url(#a-index)"/>
+  <path class="index" d="M510 545V600H538" marker-end="url(#a-index)"/>
+
+  <!-- 青の実線：質問に答える流れ -->
+  <path class="ask" d="M625 58V110" marker-end="url(#a-ask)"/>
+  <text class="t-ask left" x="637" y="82">質問</text>
+  <path class="ask" d="M625 184V248" marker-end="url(#a-ask)"/>
+  <path class="ask" d="M700 310V600"/>
+  <path class="ask" d="M700 490H662" marker-end="url(#a-ask)"/>
+  <path class="ask" d="M700 600H662" marker-end="url(#a-ask)"/>
+  <path class="ask" d="M700 435H730" marker-end="url(#a-ask)"/>
+  <path class="ask" d="M700 545H730" marker-end="url(#a-ask)"/>
+
+  <!-- 中段：アプリ -->
+  <rect class="box" x="28" y="250" width="120" height="60" rx="8"/>
+  <text class="name" x="88" y="276">Authentik</text>
+  <text class="sub" x="88" y="297">認証</text>
+  <rect class="box" x="210" y="250" width="270" height="60" rx="8"/>
+  <text class="name" x="345" y="276">Outline</text>
+  <text class="sub" x="345" y="297">文書の正本</text>
+  <rect class="box" x="560" y="250" width="292" height="60" rx="8"/>
+  <text class="name" x="706" y="276">API</text>
+  <text class="sub" x="706" y="297">検索・AI回答・Points</text>
+
+  <!-- データベース -->
+  <path class="box" d="M28 382V432A60 8 0 0 0 148 432V382A60 8 0 0 0 28 382A60 8 0 0 0 148 382"/>
+  <text class="name" x="88" y="418">PostgreSQL</text>
+  <path class="box" d="M170 382V432A60 8 0 0 0 290 432V382A60 8 0 0 0 170 382A60 8 0 0 0 290 382"/>
+  <text class="name" x="230" y="418">PostgreSQL</text>
+  <path class="box" d="M305 382V432A40 8 0 0 0 385 432V382A40 8 0 0 0 305 382A40 8 0 0 0 385 382"/>
+  <text class="name" x="345" y="418">Redis</text>
+
+  <!-- 索引とAI -->
+  <rect class="box" x="360" y="515" width="120" height="60" rx="8"/>
+  <text class="name" x="420" y="541">Indexer</text>
+  <text class="sub" x="420" y="562">索引を更新</text>
+  <rect class="box" x="540" y="460" width="120" height="60" rx="8"/>
+  <text class="name" x="600" y="486">Embedding</text>
+  <text class="sub" x="600" y="507">ベクトル化</text>
+  <path class="box" d="M540 573V632A60 8 0 0 0 660 632V573A60 8 0 0 0 540 573A60 8 0 0 0 660 573"/>
+  <text class="name" x="600" y="605">Qdrant</text>
+  <text class="sub" x="600" y="626">検索の索引</text>
+  <rect class="box" x="732" y="405" width="120" height="60" rx="8"/>
+  <text class="name" x="792" y="431">Reranker</text>
+  <text class="sub" x="792" y="452">並べ替え</text>
+  <rect class="box" x="732" y="515" width="120" height="60" rx="8"/>
+  <text class="name" x="792" y="541">LLM</text>
+  <text class="sub" x="792" y="562">回答文を作る</text>
+
+  <!-- 凡例 -->
+  <path class="ask" d="M34 540H76" marker-end="url(#a-ask)"/>
+  <text class="t-ask left" x="88" y="545">質問に答える流れ</text>
+  <path class="index" d="M34 572H76" marker-end="url(#a-index)"/>
+  <text class="t-index left" x="88" y="577">文書を索引に入れる流れ</text>
+  <path class="line" d="M34 604H76" marker-end="url(#a-line)"/>
+  <text class="sub left" x="88" y="609">そのほかの接続</text>
+  <text class="sub left" x="34" y="646">外側の枠：研究室のサーバ（Docker）</text>
+</svg>

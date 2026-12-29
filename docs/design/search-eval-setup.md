@@ -19,9 +19,11 @@ design書11章の方針どおり、評価は「LLMの文章の上手さ」では
    差し替える。`expected_urls` には、その質問に対する正しい根拠文書のURL
    （`https://knowledge.lab.local/doc/...`、chiken-indexerがQdrantへ格納するものと
    同じ形式）を1つ以上指定する。
-3. `questions.yaml` は `.gitignore` 対象ではない。研究室として質問セットを蓄積・
-   バージョン管理したい場合はそのままコミットしてよい（実際の文書URLを含むため、
-   外部公開リポジトリではない前提での判断）。
+3. `questions.yaml` と、評価結果を置く `app/eval/results/` はコミットしない。
+   研究室の文書のURLや内容を含み、このリポジトリは公開されているため、`.gitignore` で除外している。
+   サーバの中だけに置き、必要ならバックアップ先へ手動でコピーする。
+4. `type`（任意）で質問の種類を付けると、種類別の成績も出る。よくある質問だけでは弱点が見えないため、
+   言い換え・題名にしかない語・答えのない質問・誤った前提の質問も入れておく。
 
 ## 2. 実行
 
@@ -115,6 +117,37 @@ MRR              0.712     0.790
 
 Chunking設定（`INDEXER_CHUNK_SIZE` / `INDEXER_CHUNK_OVERLAP`、[indexer-setup.md](indexer-setup.md)参照）
 を変えて再索引化・再評価し、スコアの変化を比較する運用を想定している（design書5.3節）。
+
+## 5. 結果の保存と、変更前後の比較
+
+検索やRAGの設定・コードを変えるときは、**1か所だけ変えて、同じ質問セットで前後を比べる**。
+
+変更前の結果を保存する。
+
+```bash
+docker compose run --rm eval /app/questions.yaml --mode semantic,hybrid --rag --label "変更前" --output /app/results/before.json
+```
+
+変更後に、保存した結果と比べる。
+
+```bash
+docker compose run --rm eval /app/questions.yaml --mode semantic,hybrid --rag --label "変更後" --output /app/results/after.json --baseline /app/results/before.json
+```
+
+最後に、良くなった質問と悪くなった質問が出る。
+
+```
+[前回との比較] 前回: 2026-12-29T03:00:00+00:00（変更前）
+  検索: hybrid: 比較25問, 改善2問, 悪化1問
+    [悪化] 1位 → 4位  ...
+    [改善] 圏外 → 1位  ...
+```
+
+- 平均が同じでも、直った質問と悪くなった質問が打ち消し合っていることがある。悪化した質問を必ず確認する。
+- 30問程度では、平均の小さな差は誤差の範囲に入る。平均ではなく質問ごとの変化で判断する。
+- LLMの回答は同じ条件でも揺れる。RAG回答の変化は、もう一度実行して同じ結果になるかを確かめる。
+- 結果のJSONには回答の本文も入る。モデルやチャンク設定は自動では記録されないため、`--label` に書いておく。
+- 既にあるファイルには上書きしない。別の名前を付ける。
 
 ## 既知の制約
 

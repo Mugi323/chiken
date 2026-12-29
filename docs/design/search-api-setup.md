@@ -6,7 +6,7 @@
 
 ## 前提
 
-- `docker compose up -d` 済みで、`indexer` によってQdrantに何らかの文書が索引化済みであること
+- `./app/scripts/start.sh` で起動済みで、`indexer` によってQdrantに何らかの文書が索引化済みであること
   （[indexer-setup.md](indexer-setup.md)参照）。
 
 ## 1. コンテナの起動確認

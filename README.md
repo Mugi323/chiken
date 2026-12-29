@@ -22,6 +22,19 @@ Chikenの中心はOutlineに保存された知識です。Phase 1ではOutline�
 
 最終形でも回答の正本はAIではなくOutline原文とし、検索結果・回答には原文タイトル・章・Outlineへのリンクを付けます。
 
+## システム構成
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/system_architecture_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/system_architecture_light.svg">
+    <img src="docs/images/system_architecture_light.svg" alt="Chikenのシステム構成図。ブラウザからCaddyを通って、Outline・Authentik・APIにつながる。文書はOutlineからIndexerを経て、EmbeddingとQdrantに渡る。質問はCaddyからAPIに届き、APIがEmbedding・Qdrant・Reranker・LLMを使って答える。" width="880">
+  </picture>
+</p>
+
+- **文書を索引に入れる流れ（緑の破線）**: IndexerがOutlineから全員閲覧可Collectionの公開済み文書を定期的に取り出し、EmbeddingでベクトルにしてQdrantへ保存します。
+- **質問に答える流れ（青の実線）**: APIがEmbeddingとQdrantで関連する文書を探します。検索はここまでで結果を返し、AI回答はさらにRerankerで並べ替え、LLMで出典付きの回答文を作ります。
+
 ## フェーズ構成
 
 | Phase | 名称 | 内容 | 主な技術 |
@@ -64,27 +77,23 @@ chiken/
 
 ## リリースブランチ
 
-研究室サーバへの導入は、安定版ブランチ `release/v2-rag`
-（Phase 1〜4: Outline知識蓄積 + Semantic Search + 出典付きRAG回答）から行います。
+研究室サーバへの導入は、安定版ブランチ `release/v2-points`
+（タグ `v2.1.0`。Phase 1〜4に、貢献ポイント・バックアップと復元の練習などを加えた版）から行います。
 `main`は開発の最新状態を追跡するため、サーバ導入時は必ずリリースブランチを指定してください。
 
 ```bash
-git clone -b release/v2-rag https://github.com/Mugi323/chiken.git chiken
+git clone -b release/v2-points https://github.com/Mugi323/chiken.git chiken
 ```
 
-既存のサーバを `release/v1-no-rag` から切り替える場合:
-
-```bash
-git fetch origin
-git switch -c release/v2-rag --track origin/release/v2-rag
-```
+既存のサーバを切り替える場合は、[release-guide.md](docs/design/release-guide.md) の手順に従ってください
+（ブランチの切り替えだけでは、APIなどが古いまま残ります）。
 
 Phase 4ではLLM・Rerankerのモデル配置などが追加で必要です。
 [LLM](docs/design/llm-setup.md)・[Reranker](docs/design/reranker-setup.md)・
 [RAG](docs/design/rag-setup.md) の各手順を参照してください。
 
 Phase 1〜3のみの旧安定版（`release/v1-no-rag`）は廃止しました。その時点の状態は
-タグ `v1.0.0` で参照できます。
+タグ `v1.0.0` で参照できます。1つ前の安定版は `release/v2-rag`（タグ `v2.0.0`）です。
 
 導入手順は [docs/design/linux-server-deployment.md](docs/design/linux-server-deployment.md) を参照してください。
 
@@ -96,12 +105,16 @@ Phase 1〜3のみの旧安定版（`release/v1-no-rag`）は廃止しました�
 |---|---|
 | 新機能 | `feat/*` → PR → `main`（リリースブランチには入れない） |
 | サーバ運用中のバグ修正 | `fix/*` → PR → `release/*` → リリースブランチを `main` にマージして戻す |
-| 次の安定版 | `main` から `release/v2-<概要>` を新規作成し、本節の案内とサーバのcheckout先を切り替える |
+| 次の安定版 | `main` から `release/v2-<概要>` を新規作成 → サーバをそのブランチに切り替えて確認 → 問題がなければタグを打ち、本節の案内を直す |
 
 - リリースブランチ向けの修正ブランチは、リリースブランチから作成し、PRのbaseもリリースブランチにする。
 - リリースブランチで行った修正は、次のリリースで再発しないよう必ず `main` へ戻す。
 - 新機能を現行の安定版へ個別に取り込む（`git cherry-pick`）のは例外扱いとし、PRで理由を明記する。
 - リリース時点および修正の反映時に `v<メジャー>.<マイナー>.<パッチ>` 形式のタグを打つ（例: `v1.0.0`, `v1.0.1`）。
+  タグは、サーバで動作を確認した後に打つ。
+- サーバは常にリリースブランチで動かし、サーバ上でコードを直接編集しない。直すときはPRを出す。
+- 切り替えの手順と、問題があったときに前の版へ戻す手順は
+  [docs/design/release-guide.md](docs/design/release-guide.md) を参照。
 
 ## 開発フロー
 

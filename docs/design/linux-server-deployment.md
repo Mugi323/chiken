@@ -80,9 +80,12 @@ sudo reboot
 ## 3. リポジトリの取得
 
 ```bash
-git clone git@github.com:Mugi323/chiken.git chiken
+git clone -b <リリースブランチ> https://github.com/Mugi323/chiken.git chiken
 cd chiken/app
 ```
+
+`<リリースブランチ>` は [README](../../README.md#リリースブランチ) に書かれた今の安定版を指定する。`main` は開発用のため使わない。
+導入後に新しい版へ切り替える手順は [release-guide.md](release-guide.md) を参照。
 
 ## 4. 初回セットアップと起動
 
@@ -119,7 +122,12 @@ CHIKEN_DATA_DIR=/srv/chiken/data
 1. Authentik管理者アカウントの作成
 2. Outline用OIDC Provider / Applicationの作成（Redirect URIは `https://knowledge.lab.local/auth/oidc.callback`）
 3. 控えたClient ID / Client Secretを `config/docker.env` の `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` に設定
-4. `docker compose up -d --force-recreate outline` でOutlineに反映
+4. リポジトリの一番上のフォルダで次を実行し、Outlineに反映（`docker compose up` は直接使わない。
+   [scripts-usage.md](scripts-usage.md) の7節）
+
+   ```bash
+   bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate outline'
+   ```
 
 この時点ではまだ名前解決・証明書信頼ができていないため、サーバ自身のhostsファイルへ
 一時的に `127.0.0.1 knowledge.lab.local` `127.0.0.1 auth.lab.local` を追記し、サーバ上の

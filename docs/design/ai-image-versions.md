@@ -31,11 +31,11 @@ llama.cppは `llm`・`reranker` と、本番・CPU開発で同じビルド番号
 
 3. ブランチを作り、composeファイルの `image:` を `タグ@sha256:…` の形で書き換える。タグとdigestは必ず一緒に変える
    （両方あるとdigestが優先され、タグだけ変えても中身は変わらない）。上の表も更新する。
-4. GPUサーバで、変えたサービスだけを入れ替える（`app` フォルダで）。
+4. GPUサーバで、変えたサービスだけを入れ替える（リポジトリの一番上のフォルダで）。
 
    ```bash
-   docker compose up -d --no-deps llm reranker embedding
-   docker compose ps llm reranker embedding   # すべて healthy になること
+   bash -c 'source ./app/scripts/lib.sh && compose up -d --no-deps llm reranker embedding'
+   docker compose -f app/compose.yaml ps llm reranker embedding   # すべて healthy になること
    ```
 
 5. `https://portal.lab.local/search/` で、検索とAI回答が動くことを確認する。
