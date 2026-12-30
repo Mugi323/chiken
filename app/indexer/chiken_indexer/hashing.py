@@ -3,12 +3,17 @@
 import hashlib
 import json
 
+# 索引の作り方の版。同じ文書から作られる索引の中身が変わる修正をしたら1つ上げる
+# （次のサイクルで全文書が索引化し直される）。
+# 2: Keyword検索用に正規化した本文（text_normalized）を持たせる（Issue #119）
+INDEX_FORMAT_VERSION = 2
+
 
 def content_hash(title: str, url: str, text: str) -> str:
-    """索引に保存する内容（タイトル・URL・本文）のハッシュ。
+    """索引に保存する内容（タイトル・URL・本文）と、索引の作り方の版のハッシュ。
 
     本文だけで判定すると、タイトルだけの変更が検索結果に反映されない（Issue #109）。
     """
     # 単純に連結すると項目の境目が曖昧になるため、JSON配列にしてからハッシュする。
-    payload = json.dumps([title, url, text], ensure_ascii=False)
+    payload = json.dumps([INDEX_FORMAT_VERSION, title, url, text], ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

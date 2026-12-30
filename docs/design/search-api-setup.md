@@ -53,17 +53,25 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 1. **Dense**: クエリのEmbeddingでQdrantを検索し、上位 `API_HYBRID_CANDIDATES` 件（既定20）のチャンクを取る
 2. **Keyword**: クエリから漢字・カタカナ・英数字の連続を抜き出し（ひらがなは除く。最大8語）、
-   いずれかを含むチャンクをQdrantの全文インデックス（`text`、multilingual tokenizer）で探す。
+   いずれかを含むチャンクを、正規化した本文（`text_normalized`）の部分一致で探す。
    含むキーワードの種類数が多い順に、上位 `API_HYBRID_CANDIDATES` 件を取る
+   - 全角と半角、英字の大文字と小文字は、クエリと本文の両方で区別しない
+   - 英字の語は、別の英単語の途中には一致させない（「AI」は train に一致しない）
+   - 1文字の漢字は、後ろに助詞・記号・文末が続くものだけを語とみなす（「鍵は」の「鍵」など）
+   - 4文字以上の漢字の語は、2文字ずつの半分以上を含むチャンクにも一致する
+     （「遠心分離機使用方法」で「遠心分離機の使用方法」が見つかる）
 3. **統合**: 2つの順位をRRF（Reciprocal Rank Fusion, k=60）で統合する
-4. **Rerank**: 統合後の上位 `API_HYBRID_CANDIDATES` 件をReranker（[reranker-setup.md](reranker-setup.md)）で並べ替える。
+4. **Rerank**: 統合した候補（重複を除いて最大で `API_HYBRID_CANDIDATES` の2倍）をすべてReranker（[reranker-setup.md](reranker-setup.md)）で並べ替える。
    `score` は関連度（0〜1）になる
 5. 文書単位で重複を除き、`limit` 件を返す
 
 Rerankerが停止している・エラーになった場合は、ログに記録したうえでRRF順の結果を返す（検索自体は止めない）。
 
 Keyword検索はSemantic Searchと同じQdrant索引を使うため、検索対象（全員閲覧可Collectionのみ）は
-Semantic Searchと同じ。全文インデックスはindexerが起動時に作成する（既存のcollectionにも追加される）。
+Semantic Searchと同じ。
+
+`text_normalized` には全文インデックスを作らないこと。作ると部分一致ではなく単語単位の照合になり、
+「温度」のような漢字だけの語が一致しなくなる（multilingual tokenizerが文中と違う区切り方をするため。Issue #119）。
 
 ## 既知の制約
 

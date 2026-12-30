@@ -20,7 +20,7 @@ def test_point_id_is_valid_uuid_string():
     uuid.UUID(pid)  # raises ValueError if not a valid UUID
 
 
-# --- 全文インデックス（Phase 4 Hybrid検索） ---
+# --- collectionの作成と、Keyword検索用の本文 ---
 
 from types import SimpleNamespace  # noqa: E402
 
@@ -28,11 +28,10 @@ from chiken_indexer.store import QdrantStore  # noqa: E402
 
 
 class _FakeQdrant:
-    def __init__(self, collections=(), payload_schema=None):
+    def __init__(self, collections=()):
         self.collections = list(collections)
-        self.payload_schema = payload_schema or {}
         self.created_collections = []
-        self.created_indexes = []
+        self.upserted = []
 
     def get_collections(self):
         return SimpleNamespace(collections=[SimpleNamespace(name=n) for n in self.collections])
@@ -41,11 +40,11 @@ class _FakeQdrant:
         self.created_collections.append(collection_name)
         self.collections.append(collection_name)
 
-    def get_collection(self, collection_name):
-        return SimpleNamespace(payload_schema=self.payload_schema)
+    def upsert(self, collection_name, points):
+        self.upserted.extend(points)
 
-    def create_payload_index(self, collection_name, field_name, field_schema):
-        self.created_indexes.append((field_name, field_schema))
+    def delete(self, collection_name, points_selector):
+        pass
 
 
 def _store(fake: _FakeQdrant) -> QdrantStore:
@@ -56,23 +55,25 @@ def _store(fake: _FakeQdrant) -> QdrantStore:
     return store
 
 
-def test_ensure_collection_creates_collection_and_text_index():
+def test_ensure_collection_creates_only_when_missing():
     fake = _FakeQdrant()
     _store(fake).ensure_collection()
+    _store(fake).ensure_collection()
     assert fake.created_collections == ["col"]
-    [(field, schema)] = fake.created_indexes
-    assert field == "text"
-    assert schema.tokenizer == "multilingual"
 
 
-def test_ensure_collection_adds_text_index_to_existing_collection():
-    fake = _FakeQdrant(collections=["col"])
-    _store(fake).ensure_collection()
-    assert fake.created_collections == []
-    assert [field for field, _ in fake.created_indexes] == ["text"]
-
-
-def test_ensure_collection_skips_existing_text_index():
-    fake = _FakeQdrant(collections=["col"], payload_schema={"text": object()})
-    _store(fake).ensure_collection()
-    assert fake.created_indexes == []
+def test_replace_document_stores_original_and_normalized_text():
+    fake = _FakeQdrant()
+    _store(fake).replace_document(
+        document_id="d",
+        collection_id="c",
+        title="t",
+        url="u",
+        content_hash="h",
+        updated_at="",
+        chunks=["ＰＣＲとｻｰﾊﾞ"],
+        vectors=[[0.1]],
+    )
+    [point] = fake.upserted
+    assert point.payload["text"] == "ＰＣＲとｻｰﾊﾞ"
+    assert point.payload["text_normalized"] == "pcrとサーバ"
