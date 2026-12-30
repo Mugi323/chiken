@@ -14,6 +14,7 @@ usage() {
 CHIKEN_BACKUP_DIR（config/docker.env または環境変数、絶対パス）配下に
 YYYY-MM-DD_HHMMSS/ のスナップショットを作り、latest を最新のものへ向ける。
 CHIKEN_BACKUP_KEEP（既定7）より古いスナップショットは削除する。
+成功した日時を portal/backup-status.json に書き、ポータルが古さを判定して警告する。
 
 保存するもの:
   outline-postgres.dump / authentik-postgres.dump  pg_dump -Fc（pg_restore で復元）
@@ -78,6 +79,14 @@ link_dest=()
 rsync -a --checksum "${link_dest[@]}" "$WORK/" "$CHIKEN_BACKUP_DIR/.incomplete-$STAMP/"
 mv "$CHIKEN_BACKUP_DIR/.incomplete-$STAMP" "$CHIKEN_BACKUP_DIR/$STAMP"
 ln -sfn "$STAMP" "$CHIKEN_BACKUP_DIR/latest"
+
+# 成功した日時をポータルに知らせる（Issue #137）。LAN内の誰でも読めるため、日時以外は書かない。
+# 書けなくてもバックアップ自体は成功しているので止めない（記録が古いままになり、ポータルに警告が出る）。
+STATUS_FILE="$APP_DIR/portal/backup-status.json"
+if ! { printf '{"last_success": %s}\n' "$(date +%s)" >"$STATUS_FILE.tmp" \
+  && chmod 644 "$STATUS_FILE.tmp" && mv -f "$STATUS_FILE.tmp" "$STATUS_FILE"; }; then
+  log_warn "成功した日時を書き込めませんでした: $STATUS_FILE"
+fi
 
 # 古いスナップショットを削除する（名前が日時なので名前順＝古い順）。
 mapfile -t snapshots < <(find "$CHIKEN_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-*' -printf '%f\n' | sort)

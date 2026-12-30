@@ -1,6 +1,6 @@
 # Chiken ポータルの動作確認（Issue #40）
 
-`app/portal/` に追加した静的ページ（素のHTML/CSS、JSなし）を、Caddyが
+`app/portal/` に追加した静的ページ（素のHTML/CSS/JS）を、Caddyが
 `portal.lab.local` として配信する。Outline（`knowledge.lab.local`）とChiken Search
 （`portal.lab.local/search/`、Issue #36, #90）のどちらを開くか選ぶための入口ページ。
 
@@ -30,6 +30,17 @@ docker compose -f app/compose.yaml ps caddy
 2. 「Outline」カードをクリックし、`https://knowledge.lab.local/` へ遷移することを確認する。
 3. `https://portal.lab.local/` に戻り、「Chiken Search」カードをクリックし、
    `https://portal.lab.local/search/` へ遷移することを確認する。
+
+## 3. バックアップの警告（Issue #137）
+
+バックアップが26時間以上成功していないときだけ、カードの上に警告と最後に成功した日時を表示する。
+`app/scripts/backup.sh` が成功時に書く `app/portal/backup-status.json`（日時だけ。Git管理外）を読んで判定するため、
+バックアップの失敗だけでなく、cronが動かなかったときにも気づける。記録がまだないときも警告する。
+
+- 誰もポータルを開かなければ気づけない。Slackなどへの通知はしない。
+- 警告が出たときの対応は [scripts-usage.md](scripts-usage.md) の6節。
+
+テスト: `node --test app/portal/tests/*.test.js`
 
 ## 既知の制約
 

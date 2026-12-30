@@ -18,6 +18,9 @@ backup/
 app/eval/questions.yaml
 app/eval/results/
 
+# backup.sh が書き出す、バックアップが最後に成功した日時（ポータルが読む）
+app/portal/backup-status.json*
+
 # ログ
 *.log
 logs/

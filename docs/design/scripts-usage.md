@@ -92,6 +92,15 @@ Qdrant・モデルキャッシュ・Caddyの証明書は再生成できるため
 30 3 * * * /home/user/web_app/chiken/app/scripts/backup.sh >> /home/user/web_app/chiken/logs/backup.log 2>&1
 ```
 
+成功すると、日時を `app/portal/backup-status.json` に書く。26時間以上成功していないと、ポータルに警告が出る。
+警告が出たときは、次の順に確認する。
+
+1. `tail -n 30 logs/backup.log` で、最後の実行のエラーを確かめる（新しい記録がなければ、cronが動いていない。`crontab -l` で確認）。
+2. 保存先に書き込めるか、空き容量があるかを確かめる（NASの接続切れなど）。
+3. 原因を直してから `./app/scripts/backup.sh` を実行し、「バックアップ完了」と出て、ポータルの警告が消えることを確かめる。
+
+この機能が入った版に初めて切り替えた直後は、成功の記録がないため警告が出る。`./app/scripts/backup.sh` を1回実行すると消える。
+
 保存先を移すときは `CHIKEN_BACKUP_DIR` の行だけ書き換える。過去分も引き継ぐ場合は、旧保存先を
 `rsync -aH 旧/ 新/` でコピーする（`-H` でハードリンクを保ったまま移せる）。
 
