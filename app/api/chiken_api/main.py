@@ -46,7 +46,7 @@ QDRANT_COLLECTION = _env("QDRANT_COLLECTION", "chiken_documents")
 SEARCH_DEFAULT_LIMIT = int(_env("API_SEARCH_DEFAULT_LIMIT", "10"))
 SEARCH_MAX_LIMIT = int(_env("API_SEARCH_MAX_LIMIT", "50"))
 RERANKER_URL = _env("RERANKER_URL", "http://reranker:80")
-# Hybrid検索でRerankerに渡す候補チャンク数（Dense・Keywordそれぞれの取得件数も同じ）。
+# Hybrid検索でDense・Keywordそれぞれから取る候補チャンク数（Rerankerには最大でこの2倍を渡す）。
 HYBRID_CANDIDATES = int(_env("API_HYBRID_CANDIDATES", "20"))
 LLM_URL = _env("LLM_URL", "http://llm:80")
 LLAMA_API_KEY = _env("LLAMA_API_KEY")

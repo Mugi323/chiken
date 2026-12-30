@@ -302,3 +302,16 @@ def test_hybrid_chunks_limits_candidates_passed_to_reranker():
     reranker = _FakeReranker([])
     SearchService(qdrant, "col").hybrid_chunks("それは", [0.1], candidates=5, reranker=reranker)
     assert len(reranker.calls[0][1]) == 5
+
+
+def test_hybrid_chunks_keeps_low_ranked_dense_hits_when_keyword_hits_are_many():
+    # Keywordの一致が多くても、Denseの下位にある候補をRerankの前に落とさない（Issue #119）。
+    qdrant = _FakeQdrant(
+        dense_points=[_point(f"d{i}", 0, f"dense{i}", 1 - i / 100) for i in range(5)],
+        scroll_points=[_point(f"k{i}", 0, f"PCR{i}") for i in range(10)],
+    )
+    reranker = _FakeReranker([])
+    SearchService(qdrant, "col").hybrid_chunks("PCR", [0.1], candidates=5, reranker=reranker)
+    texts = reranker.calls[0][1]
+    assert {f"dense{i}" for i in range(5)} <= set(texts)
+    assert len(texts) == 10
