@@ -10,7 +10,7 @@ chiken-api の `POST /chat` は、研究室の知識ベースを根拠にした*
 1. 質問（または書き換えた検索クエリ）をEmbeddingする
 2. ハイブリッド検索の候補を集める（Dense・Keywordの上位 `API_HYBRID_CANDIDATES` 件ずつ → RRF。
    [search-api-setup.md](search-api-setup.md) 4節）
-3. Reranker（[reranker-setup.md](reranker-setup.md)）で関連度順に並べ替える
+3. Reranker（[reranker-setup.md](reranker-setup.md)）で、タイトルを付けた本文を関連度順に並べ替える
 4. 関連度が `RAG_MIN_RERANK_SCORE`（既定0.3）以上の上位 `RAG_TOP_K`（既定5）件を根拠として選ぶ
 5. **根拠が1件もなければ、LLMを呼ばずに回答を控える**（`abstained: true`）
 6. 根拠に `[S1]`〜`[Sk]` を付けてLLMに渡す。system promptはdesign書5.2節の3原則

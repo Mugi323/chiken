@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -239,7 +240,16 @@ def test_rerank_chunks_reorders_and_replaces_score():
     ranked = rerank_chunks("質問", chunks, reranker)
     assert [c.document_id for c in ranked] == ["c", "a", "b"]
     assert [c.score for c in ranked] == [0.9, 0.4, 0.01]
-    assert reranker.calls == [("質問", [c.text for c in chunks])]
+
+
+def test_rerank_chunks_passes_title_but_keeps_text():
+    # タイトルにしか書かれていない語でも関連度が付くよう、Rerankerにはタイトルも渡す（Issue #118）。
+    untitled = replace(_chunk("b", text="本文だけ"), title="")
+    chunks = [_chunk("a", text="F5で更新する"), untitled]
+    reranker = _FakeReranker([(0, 0.9), (1, 0.1)])
+    ranked = rerank_chunks("質問", chunks, reranker)
+    assert reranker.calls == [("質問", ["title a\n\nF5で更新する", "本文だけ"])]
+    assert [c.text for c in ranked] == ["F5で更新する", "本文だけ"]
 
 
 def test_rerank_chunks_skips_call_for_empty_input():
@@ -321,5 +331,6 @@ def test_hybrid_chunks_keeps_low_ranked_dense_hits_when_keyword_hits_are_many():
     reranker = _FakeReranker([])
     SearchService(qdrant, "col").hybrid_chunks("PCR", [0.1], candidates=5, reranker=reranker)
     texts = reranker.calls[0][1]
-    assert {f"dense{i}" for i in range(5)} <= set(texts)
+    bodies = {text.split("\n\n")[-1] for text in texts}  # 先頭にタイトルが付いている
+    assert {f"dense{i}" for i in range(5)} <= bodies
     assert len(texts) == 10

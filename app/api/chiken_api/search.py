@@ -246,10 +246,14 @@ def rrf_fuse(rankings: list[list[Chunk]], k: int = 60) -> list[Chunk]:
 
 
 def rerank_chunks(query: str, chunks: list[Chunk], reranker: Reranker) -> list[Chunk]:
-    """Rerankerの関連度スコアでchunksを並べ替える（scoreは関連度0〜1に置き換わる）。"""
+    """Rerankerの関連度スコアでchunksを並べ替える（scoreは関連度0〜1に置き換わる）。
+
+    タイトルも渡す。本文だけだと、タイトルにしか書かれていない語で聞かれた文書の関連度が
+    低くなり、AI回答の根拠から外れる（Issue #118）。返すチャンクの本文は変えない。
+    """
     if not chunks:
         return []
-    ranked = reranker.rerank(query, [c.text for c in chunks])
+    ranked = reranker.rerank(query, [c.titled_text for c in chunks])
     return [replace(chunks[index], score=score) for index, score in ranked]
 
 

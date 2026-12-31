@@ -62,7 +62,7 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
      （「遠心分離機使用方法」で「遠心分離機の使用方法」が見つかる）
 3. **統合**: 2つの順位をRRF（Reciprocal Rank Fusion, k=60）で統合する
 4. **Rerank**: 統合した候補（重複を除いて最大で `API_HYBRID_CANDIDATES` の2倍）をすべてReranker（[reranker-setup.md](reranker-setup.md)）で並べ替える。
-   `score` は関連度（0〜1）になる
+   Rerankerには、本文の先頭にタイトルを付けて渡す。`score` は関連度（0〜1）になる
 5. 文書単位で重複を除き、`limit` 件を返す
 
 Rerankerが停止している・エラーになった場合は、ログに記録したうえでRRF順の結果を返す（検索自体は止めない）。
