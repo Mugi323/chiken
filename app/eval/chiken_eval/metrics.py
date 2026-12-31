@@ -5,13 +5,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
 class EvalCase:
     query: str
     expected_urls: tuple[str, ...]
+    # 質問の種類（任意）。種類別の集計に使う。
+    type: str = ""
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,7 @@ class RagResult:
     source_urls: tuple[str, ...]
     cited_urls: tuple[str, ...]
     total_ms: int
+    answer: str = ""
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,7 @@ def build_rag_result(case: EvalCase, body: dict) -> RagResult:
         source_urls=tuple(s["url"] for s in sources),
         cited_urls=tuple(s["url"] for s in sources if s.get("cited")),
         total_ms=sum((body.get("timings") or {}).values()),
+        answer=body.get("answer") or "",
     )
 
 
@@ -116,3 +122,79 @@ def summarize_rag(results: list[RagResult]) -> RagSummary:
         abstain_rate_unanswerable=_rate(sum(1 for r in unans if r.abstained), len(unans)),
         mean_total_ms=_rate(sum(r.total_ms for r in results), len(results)),
     )
+
+
+# RAG回答の判定。数値は良さの順（前回との比較で、良くなったか悪くなったかを決める）。
+# 答えのある質問では、正解でない文書をもとに答えるより、回答を控えるほうがよいとみなす。
+RAG_OUTCOMES = {"引用OK": 3, "未引用": 2, "控えた": 1, "根拠MISS": 0, "回答した!": 0}
+
+
+def rag_outcome(result: RagResult) -> str:
+    if result.abstained:
+        return "控えた"
+    if not answerable(result.case):
+        return "回答した!"
+    if _contains_expected(result.cited_urls, result.case):
+        return "引用OK"
+    if _contains_expected(result.source_urls, result.case):
+        return "未引用"
+    return "根拠MISS"
+
+
+def is_rag_success(result: RagResult) -> bool:
+    """答えのある質問は正解文書を引用したか、答えのない質問は回答を控えたか。"""
+    return rag_outcome(result) == ("引用OK" if answerable(result.case) else "控えた")
+
+
+# --- 前回の結果との比較 ---
+
+
+@dataclass(frozen=True)
+class Change:
+    query: str
+    before: str
+    after: str
+
+
+@dataclass(frozen=True)
+class Comparison:
+    improved: list[Change]
+    regressed: list[Change]
+    # 両方の結果にあり、比べられた質問の数。
+    compared: int
+
+
+def compare_ranks(before: dict[str, int | None], after: dict[str, int | None]) -> Comparison:
+    """質問ごとの正解の順位（圏外はNone）を比べる。"""
+
+    def goodness(rank: int | None) -> float:
+        return 1.0 / rank if rank else 0.0
+
+    def label(rank: int | None) -> str:
+        return f"{rank}位" if rank else "圏外"
+
+    return _compare(before, after, goodness, label)
+
+
+def compare_outcomes(before: dict[str, str], after: dict[str, str]) -> Comparison:
+    """質問ごとのRAG回答の判定（rag_outcome）を比べる。"""
+    return _compare(before, after, RAG_OUTCOMES.__getitem__, str)
+
+
+def _compare(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    goodness: Callable[[Any], float],
+    label: Callable[[Any], str],
+) -> Comparison:
+    improved: list[Change] = []
+    regressed: list[Change] = []
+    common = [q for q in after if q in before]
+    for query in common:
+        diff = goodness(after[query]) - goodness(before[query])
+        change = Change(query, label(before[query]), label(after[query]))
+        if diff > 0:
+            improved.append(change)
+        elif diff < 0:
+            regressed.append(change)
+    return Comparison(improved, regressed, len(common))

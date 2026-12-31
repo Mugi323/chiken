@@ -307,10 +307,14 @@ class SearchService:
     def candidate_chunks(
         self, query: str, query_vector: list[float], candidates: int
     ) -> list[Chunk]:
-        """Dense + KeywordをRRFで統合し、上位candidates件を返す（Rerank前の候補）。"""
+        """Dense・Keywordの上位candidates件ずつをRRFで統合して返す（Rerank前の候補）。
+
+        統合後は切り捨てない（重複を除いて最大candidates×2件）。切り捨てると、Keywordの一致が
+        多い質問で、Denseの下位にある正解がRerankの前に押し出される（Issue #119）。
+        """
         dense = self.dense_chunks(query_vector, candidates)
         keyword = self.keyword_chunks(extract_keywords(query), candidates)
-        return rrf_fuse([dense, keyword])[:candidates]
+        return rrf_fuse([dense, keyword])
 
     def hybrid_chunks(
         self,
@@ -319,7 +323,7 @@ class SearchService:
         candidates: int,
         reranker: Reranker | None,
     ) -> list[Chunk]:
-        """Dense + KeywordをRRFで統合し、上位candidates件をRerankerで並べ替えて返す。
+        """Dense・Keywordの上位candidates件ずつを統合し、Rerankerで並べ替えて返す。
 
         Rerankerがない・失敗した場合はRRF順のまま返す（検索自体は止めない）。
         """

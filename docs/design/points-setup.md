@@ -32,11 +32,14 @@ Caddyが `https://portal.lab.local/points/` として配信する（`/points/api
 
 ## 1. サーバ側の起動
 
+コマンドはリポジトリの一番上のフォルダで実行する（`docker compose up` を直接使わない理由は
+[scripts-usage.md](scripts-usage.md) の7節）。
+
 ```bash
-docker compose up -d --build api
+bash -c 'source ./app/scripts/lib.sh && compose up -d --build api'
 # 新しいフォルダ（points-ui）のマウントを反映するため、restartではなく作り直す
-docker compose up -d --force-recreate caddy
-docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/points').read().decode())"
+bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate caddy'
+docker compose -f app/compose.yaml exec api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/points').read().decode())"
 ```
 
 ## 2. ブラウザでの確認

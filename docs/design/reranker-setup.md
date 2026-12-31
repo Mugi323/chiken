@@ -21,8 +21,8 @@ llama.cppはQwen3-Rerankerの `--reranking` に対応しており、LLMサービ
 ## 1. 起動確認
 
 ```bash
+bash -c 'source ./app/scripts/lib.sh && compose up -d reranker'   # リポジトリの一番上で
 cd app
-docker compose up -d reranker
 docker compose ps reranker      # healthy になること
 docker compose logs reranker    # "listening on http://0.0.0.0:80" が出ること
 ```

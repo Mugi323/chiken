@@ -52,10 +52,11 @@ OIDC_CLIENT_ID=<発行されたClient ID>
 OIDC_CLIENT_SECRET=<発行されたClient Secret>
 ```
 
-その他の `OIDC_*` 項目は `docker.env.example` の値をそのまま使用してよい。設定後、Outlineコンテナを再起動する。
+その他の `OIDC_*` 項目は `docker.env.example` の値をそのまま使用してよい。設定後、リポジトリの一番上のフォルダで次を実行し、
+Outlineコンテナを作り直す（`docker compose up` を直接使わない理由は [scripts-usage.md](scripts-usage.md) の7節）。
 
-```
-docker compose up -d --force-recreate outline
+```bash
+bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate outline'
 ```
 
 `https://knowledge.lab.local` を開き、ログイン画面に「Authentikでログイン」ボタンが表示されることを確認する。
@@ -84,13 +85,13 @@ slug に `invite` が残っているのは、既存サーバのFlowをそのま�
 
 1. `config/docker.env` と `config/authentik.env` の `CHIKEN_INVITE_API_TOKEN`、`docker.env` の
    `AUTHENTIK_INTERNAL_URL` / `AUTHENTIK_PUBLIC_URL` を削除する（残っていても動作に影響はない）。
-2. コンテナを作り直し、Caddyfile と api の変更を反映する。
+2. リポジトリの一番上のフォルダでコンテナを作り直し、Caddyfile と api の変更を反映する。
 
    ```bash
-   docker compose up -d --build --force-recreate api caddy
+   bash -c 'source ./app/scripts/lib.sh && compose up -d --build --force-recreate api caddy'
    ```
 
-3. Blueprint を適用する。Authentik はファイルが変わったときしか再適用しないため、手動でも実行しておく（何度実行してもよい）。
+3. Blueprint を適用する。Authentik はファイルが変わったときしか再適用しないため、`app` フォルダで手動でも実行しておく（何度実行してもよい）。
    - `enrollment-invite-name-password.yaml`: 招待リンク必須のステージを削除し、ログイン画面に「新規登録」リンクを付ける
    - `invite-admin.yaml`: 発行ページ用のサービスアカウント・トークン・Role・Application・Proxy Provider を削除し、組み込みOutpostの紐付けを空にする
 

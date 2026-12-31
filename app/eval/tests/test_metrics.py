@@ -126,3 +126,50 @@ def test_summarize_rag():
 def test_summarize_rag_empty():
     s = summarize_rag([])
     assert s.answerable_count == 0 and s.answered_rate == 0.0 and s.mean_total_ms == 0.0
+
+
+# --- 前回の結果との比較 ---
+
+from chiken_eval.metrics import (  # noqa: E402
+    Change,
+    compare_outcomes,
+    compare_ranks,
+    is_rag_success,
+    rag_outcome,
+)
+
+
+def test_compare_ranks_lists_improved_and_regressed():
+    before = {"直った": None, "悪化": 1, "消えた": 3, "同じ": 2, "前回だけ": 1}
+    after = {"直った": 1, "悪化": 4, "消えた": None, "同じ": 2, "今回だけ": 1}
+    c = compare_ranks(before, after)
+    assert c.improved == [Change("直った", "圏外", "1位")]
+    assert c.regressed == [Change("悪化", "1位", "4位"), Change("消えた", "3位", "圏外")]
+    assert c.compared == 4
+
+
+def test_compare_outcomes_treats_wrong_source_as_worse_than_abstaining():
+    before = {"a": "控えた", "b": "未引用", "c": "回答した!"}
+    after = {"a": "根拠MISS", "b": "引用OK", "c": "控えた"}
+    c = compare_outcomes(before, after)
+    assert [x.query for x in c.regressed] == ["a"]
+    assert [x.query for x in c.improved] == ["b", "c"]
+
+
+def test_rag_outcome_and_success():
+    a, z = "https://x/doc/a", "https://x/doc/z"
+
+    def result(expected, abstained, sources):
+        return build_rag_result(_case(expected), {"abstained": abstained, "sources": sources})
+
+    cases = [
+        (result([a], False, [_source(a, True)]), "引用OK", True),
+        (result([a], False, [_source(a, False)]), "未引用", False),
+        (result([a], False, [_source(z, True)]), "根拠MISS", False),
+        (result([a], True, []), "控えた", False),
+        (result([], True, []), "控えた", True),
+        (result([], False, [_source(z, True)]), "回答した!", False),
+    ]
+    for r, outcome, success in cases:
+        assert rag_outcome(r) == outcome
+        assert is_rag_success(r) is success

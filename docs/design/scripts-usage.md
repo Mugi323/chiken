@@ -97,6 +97,24 @@ Qdrant・モデルキャッシュ・Caddyの証明書は再生成できるため
 
 復元の手順と、復元できるかを試す `restore-test.sh` の使い方は [restore-guide.md](restore-guide.md) を参照。
 
+## 7. 一部のコンテナだけ作り直す（`docker compose up` を直接使わない）
+
+設定を変えた後などに一部のコンテナだけを作り直すときは、リポジトリの一番上のフォルダで、`lib.sh` の `compose` を使う。
+
+```bash
+bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate caddy'
+```
+
+`CHIKEN_DATA_DIR` を設定したサーバで `docker compose up` を直接実行すると、`compose.data.yaml` が重ならず、
+Docker標準の保存先（named volume）で起動してOutlineが空に見えるおそれがある。`caddy` だけを指定しても、
+依存するOutlineなどが一緒に作り直されることがある。`lib.sh` の `compose` は、保存先の設定を自動で重ねる。
+
+- 直接使ってよい: `docker compose ps` / `logs` / `exec` / `stop <サービス名>`、手順書にある `docker compose run --rm …`
+- 直接使わない: `docker compose up`（起動は `start.sh`）、`docker compose down`（停止は `stop.sh`）
+- 使ってはいけない: `docker compose down -v`（データが消える）
+
+直接実行してしまい文書が空に見えたときは、何も書き込まずに `./app/scripts/start.sh` で起動し直す。元の保存先のデータは残っている。
+
 ## 既知の制約
 
 - OIDC値の設定と `/etc/hosts` の編集は引き続き手動（前者はAuthentik管理UI操作、後者はsudo権限が
