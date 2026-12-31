@@ -122,6 +122,12 @@ def test_system_prompt_states_design_principles():
     assert "```" in SYSTEM_PROMPT
 
 
+def test_system_prompt_asks_for_steps_and_checks_premise():
+    # 手順の抜けと、誤った前提への「はい」を減らす指示（Issue #141）。
+    assert "具体的な操作まで書くこと" in SYSTEM_PROMPT
+    assert "違う点があれば「いいえ」と書き始めて" in SYSTEM_PROMPT
+
+
 def test_extract_citations_ordered_unique_and_in_range():
     answer = "58度です[S2]。プライマーも確認します[S1][S2]。[S9]は存在しない。[S0]"
     assert extract_citations(answer, source_count=3) == [2, 1]
