@@ -7,7 +7,8 @@ import json
 # （次のサイクルで全文書が索引化し直される）。
 # 2: Keyword検索用に正規化した本文（text_normalized）を持たせる（Issue #119）
 # 3: タイトルをEmbeddingと text_normalized に含める（Issue #118）
-INDEX_FORMAT_VERSION = 3
+# 4: 行の途中で切れないように分割する（Issue #140）
+INDEX_FORMAT_VERSION = 4
 
 
 def content_hash(title: str, url: str, text: str) -> str:

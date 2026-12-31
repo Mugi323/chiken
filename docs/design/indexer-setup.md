@@ -60,6 +60,8 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 - `INDEXER_INTERVAL_SECONDS`: 索引化サイクルの間隔（秒）。既定600秒。
 - `INDEXER_CHUNK_SIZE` / `INDEXER_CHUNK_OVERLAP`: Chunkingの目標文字数・オーバーラップ。
+  オーバーラップは行の先頭から取るため、指定した文字数より短くなることがある。前の部分の最後の行が
+  オーバーラップより長いと、重ねない（Issue #140）。
   初期値であり、検索評価（Recall@k、design書11章）の結果に応じて調整する前提。
 
 ## 既知の制約
