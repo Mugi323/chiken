@@ -1,6 +1,8 @@
 // 実行: node --test app/portal/tests/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { backupWarning, fetchStatus } = require("../app.js");
 
 const HOUR = 3600;
@@ -56,4 +58,14 @@ test("treats a missing or broken file as no record", async () => {
 
 test("does not treat a server error as a missing record", async () => {
   await assert.rejects(fetchStatus(respond(502)), /HTTP 502/);
+});
+
+test("opens only Outline in a new tab, and says so in the link text", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const cards = html.match(/<a class="card"[\s\S]*?<\/a>/g);
+  assert.equal(cards.length, 3);
+  const [outline, ...others] = cards;
+  assert.match(outline, /^<a class="card" href="https:\/\/knowledge\.lab\.local\/" target="_blank" rel="noopener">/);
+  assert.match(outline, /<span class="card-note">新しいタブで開きます<\/span>/);
+  for (const card of others) assert.doesNotMatch(card, /target=|新しいタブ/);
 });

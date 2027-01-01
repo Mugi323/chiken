@@ -27,8 +27,8 @@ docker compose -f app/compose.yaml ps caddy
 ## 2. ブラウザでの確認
 
 1. `https://portal.lab.local/` を開く（証明書エラーが出る場合はルートCAの信頼登録を確認）。
-2. 「Outline」カードをクリックし、`https://knowledge.lab.local/` へ遷移することを確認する。
-3. `https://portal.lab.local/` に戻り、「Chiken Search」カードをクリックし、
+2. 「Outline」カードをクリックし、`https://knowledge.lab.local/` が新しいタブで開くことを確認する。
+3. 元のタブにポータルが残っていることを確認する。そのタブで「Search」カードをクリックし、
    `https://portal.lab.local/search/` へ遷移することを確認する。
 
 ## 3. バックアップの警告（Issue #137）
@@ -48,6 +48,15 @@ docker compose -f app/compose.yaml ps caddy
 - 警告が出たときの対応は [scripts-usage.md](scripts-usage.md) の6節。
 
 テスト: `node --test app/portal/tests/*.test.js` と `bash app/scripts/tests/backup.test.sh`
+
+## 4. Outlineからポータルへ戻る（Issue #139）
+
+Outlineにはポータルへ戻るリンクがないため、ポータルのOutlineカードは新しいタブで開く。
+Outlineのタブを閉じるか、元のタブに切り替えると、ポータルに戻れる。
+
+- カードに「新しいタブで開きます」と書き、画面でも読み上げでも分かるようにしている。
+- SearchとPointsは、画面にポータルへのリンクがあるため、同じタブで開く。
+- ポータルを通らず、Outlineを直接（ブックマークやURLなどから）開いた人には効かない。Outlineの画面は変えていない。
 
 ## 既知の制約
 

@@ -167,6 +167,11 @@ body {
   color: var(--color-text-mid);
 }
 
+.card-note {
+  font-size: 0.75rem;
+  color: var(--color-text-mid);
+}
+
 .card-arrow {
   display: flex;
   flex-shrink: 0;
