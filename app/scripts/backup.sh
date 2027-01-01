@@ -19,7 +19,7 @@ CHIKEN_BACKUP_KEEP（既定7）より古いスナップショットは削除す�
   outline-postgres.dump / authentik-postgres.dump  pg_dump -Fc（pg_restore で復元）
   outline-storage/   Outlineの添付ファイル
   authentik-data/    Authentikのデータ
-  config/            config/*.env（シークレットを含む）
+  config/            config/*.env
 検索索引（Qdrant）・モデルキャッシュ・Caddyの証明書は再生成できるため対象外。
 EOF
 }
@@ -67,7 +67,6 @@ copy_from_container outline /var/lib/outline/data outline-storage
 copy_from_container authentik-server /data authentik-data
 mkdir -p "$WORK/config"
 cp -p "$CONFIG_DIR"/*.env "$WORK/config/"
-# 運用方針として、シークレット（config/*.env, DBダンプ）を含めて誰でも読めるようにする。
 # rsync --link-dest は権限まで一致したファイルしか共有しないため、毎回同じ権限に揃えてから保存する。
 chmod -R u+rwX,go+rX,go-w "$WORK"
 
