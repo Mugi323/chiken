@@ -163,6 +163,8 @@ services:
         "--parallel", "1",
         "--n-gpu-layers", "99",
         "--ctx-size", "8192",
+        # 0で、過去の入力の計算結果をメモリにためない。指定しないと8192MiBまで増える（Issue #150）。
+        "--cache-ram", "0",
       ]
     expose:
       - "80"
@@ -188,6 +190,7 @@ services:
   # TEI（1.9時点）はQwen3のclassifier型モデルに未対応で起動できないため、Embeddingと違い
   # llama.cpp + GGUF（ggml-org公式変換版, Q8_0）を採用した（Issue #50で実機確認）。
   # Embeddingと同様にDocker内部ネットワークに閉じ、APIキーは設定しない。
+  # --cache-ram 0 で、過去の入力の計算結果をメモリにためない（Issue #150、docs/design/reranker-setup.md参照）。
   reranker:
     image: ghcr.io/ggml-org/llama.cpp:server-cuda-b11277@sha256:7149a45c80596644320de1d565db1b3b8e70b22c66fed612e69b73f6b1e0d746
     restart: unless-stopped
@@ -201,6 +204,7 @@ services:
         "--ctx-size", "8192",
         "--batch-size", "2048",
         "--ubatch-size", "2048",
+        "--cache-ram", "0",
       ]
     expose:
       - "80"

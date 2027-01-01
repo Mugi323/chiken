@@ -39,6 +39,7 @@ services:
         "--parallel", "1",
         "--n-gpu-layers", "0",
         "--ctx-size", "4096",
+        "--cache-ram", "0",
       ]
     deploy: !reset {}
 
@@ -59,5 +60,6 @@ services:
         "--ctx-size", "8192",
         "--batch-size", "2048",
         "--ubatch-size", "2048",
+        "--cache-ram", "0",
       ]
     deploy: !reset {}
