@@ -55,6 +55,9 @@ services:
       service: api
     restart: "no"
     env_file: !override [./config/staging.env]
+    # 評価結果に残す、動いているapiのコードの版（Issue #145）。staging.sh start が渡す。
+    labels:
+      chiken.code: ${STAGING_CODE:-}
     depends_on: !override
       qdrant:
         condition: service_healthy

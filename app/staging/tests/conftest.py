@@ -22,8 +22,15 @@ case " $* " in
   *" config "*)
     [[ "$REAL_COMPOSE" == *docker-compose* ]] && shift
     exec "$REAL_COMPOSE" "$@" ;;
+  *" ps -q "*) printf '%s\n' $FAKE_RUNNING ;;
+  *" exec "*) cat "$FAKE_DATA/models.txt" 2>/dev/null ;;
+  *" run "*) exit "${FAKE_RUN_STATUS:-0}" ;;
+  " inspect --format "*) echo image-id ;;
+  " inspect "*) cat "$FAKE_DATA/containers.json" ;;
+  " image inspect "*) cat "$FAKE_DATA/images.json" ;;
+  " volume inspect "*) echo "${FAKE_VOLUME_CREATED:-}" ;;
   *" ps --services "*) printf '%s\n' $FAKE_RUNNING ;;
-  *" up "*) exit "${FAKE_UP_STATUS:-0}" ;;
+  *" up "*) echo "STAGING_CODE=$STAGING_CODE" >>"$FAKE_LOG"; exit "${FAKE_UP_STATUS:-0}" ;;
   " info "*) echo / ;;
   " volume ls "*) printf '%s\n' $FAKE_VOLUMES ;;
 esac
@@ -68,7 +75,8 @@ class Staging:
         for name in ("compose.yaml", "compose.staging.yaml"):
             shutil.copy(APP / name, self.app / name)
         (self.app / "staging").mkdir()
-        shutil.copy(APP / "staging" / "check.py", self.app / "staging" / "check.py")
+        for name in ("check.py", "conditions.py"):
+            shutil.copy(APP / "staging" / name, self.app / "staging" / name)
         (self.app / "indexer" / "chiken_indexer").mkdir(parents=True)
         for name in ("documents", "questions", "results"):
             (self.data / name).mkdir(parents=True)
@@ -84,6 +92,7 @@ class Staging:
             "REAL_COMPOSE": compose[0],
             "TEST_PYTHON": sys.executable,
             "FAKE_LOG": str(self.log),
+            "FAKE_DATA": root.as_posix(),
             "FAKE_RUNNING": "",
             "FAKE_VOLUMES": "",
             # 本番サーバの実測（2027-01-01）と同じ空き。

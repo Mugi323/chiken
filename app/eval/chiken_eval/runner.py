@@ -8,6 +8,7 @@
 --mode に複数の検索方式を指定すると、方式ごとの結果を並べて比較できる（Phase 4）。
 --rag を付けると、/chat の回答（根拠の取得・引用・回答を控えたか）も評価する。
 --output で結果をJSONに保存し、--baseline で以前の結果と質問ごとに比べる。
+実験条件（コード・文書・索引・モデル・設定）は、app/scripts/staging.sh から実行すると結果に残る。
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from typing import Any
 import httpx
 import yaml
 
+from .conditions import UNKNOWN, collect, compare_conditions, is_recorded, normalize
 from .metrics import (
     Comparison,
     EvalCase,
@@ -165,6 +167,7 @@ def build_report(
     ks: Sequence[int],
     questions_sha256: str,
     label: str = "",
+    conditions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """保存用の結果。後から比べられるよう、条件と質問ごとの結果を両方残す。"""
     return {
@@ -172,6 +175,7 @@ def build_report(
         "label": label,
         "questions_sha256": questions_sha256,
         "max_k": max(ks),
+        "conditions": normalize(conditions),
         "search": {
             mode: {
                 "recall": {str(k): recall_at_k(results, k) for k in ks},
@@ -209,6 +213,7 @@ def print_baseline_comparison(baseline: dict[str, Any], report: dict[str, Any]) 
         print("  注意: 質問セットが前回と違います。共通の質問だけを比べます。")
     if baseline["max_k"] != report["max_k"]:
         print("  注意: --k の最大値が前回と違うため、「圏外」の範囲が異なります。")
+    _print_condition_changes(baseline.get("conditions"), report["conditions"])
 
     compared_any = False
     for mode, current in report["search"].items():
@@ -226,6 +231,30 @@ def print_baseline_comparison(baseline: dict[str, Any], report: dict[str, Any]) 
         _print_changes("RAG回答", compare_outcomes(before, after))
     if not compared_any:
         print("  比べられる結果がありません（--mode / --rag を前回とそろえてください）。")
+
+
+def _print_condition_changes(before: Any, after: dict[str, Any]) -> None:
+    missing = [name for name, c in (("前回", before), ("今回", after)) if not is_recorded(c)]
+    if missing:
+        print(f"  注意: {'と'.join(missing)}の結果に実験条件がないため、条件の違いは分かりません。")
+        return
+    before = normalize(before)
+    diff = compare_conditions(before, after)
+    print(f"  実験条件の違い: {len(diff.changed)}項目")
+    for name, old, new in diff.changed:
+        print(f"    {name}: {old} → {new}")
+    if len(diff.factors) >= 2:
+        print(
+            f"  警告: 条件が2つ以上違います（{', '.join(diff.factors)}）。"
+            "どの変更の影響か区別できません。"
+        )
+    versions = (before["documents"]["sha256"], after["documents"]["sha256"])
+    if UNKNOWN in versions:
+        print("  警告: 文書の版が不明なため、同じ文書で比べているか分かりません。")
+    elif versions[0] != versions[1]:
+        print("  警告: 文書の版が前回と違います。")
+    if diff.unknown:
+        print(f"  同じか確かめられない条件: {', '.join(diff.unknown_groups)}")
 
 
 def _print_changes(title: str, comparison: Comparison) -> None:
@@ -278,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--output のファイルが既にあります: {args.output}")
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
 
+    conditions = collect()
     results_by_mode: dict[str, list[EvalResult]] = {}
     for mode in modes:
         results_by_mode[mode] = run(cases, args.base_url, max_k, mode=mode)
@@ -296,7 +326,12 @@ def main(argv: list[str] | None = None) -> int:
     print_by_type(results_by_mode, rag_results, max_k)
 
     report = build_report(
-        results_by_mode, rag_results, ks, questions_hash(args.questions_file), args.label
+        results_by_mode,
+        rag_results,
+        ks,
+        questions_hash(args.questions_file),
+        args.label,
+        conditions,
     )
     if args.output:
         Path(args.output).write_text(

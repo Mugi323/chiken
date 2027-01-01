@@ -5,7 +5,7 @@ set -euo pipefail
 
 # 環境変数で対象や設定が変わらないよう、先に消す。本番の保存先だけは、重なりの確認に使うため控えておく。
 production_data_dir="${CHIKEN_DATA_DIR:-}"
-unset "${!COMPOSE_@}" "${!CHIKEN_@}"
+unset "${!COMPOSE_@}" "${!CHIKEN_@}" STAGING_CODE
 
 # shellcheck source=./lib.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)/lib.sh"
@@ -85,6 +85,52 @@ preflight() {
   log_info "起動前の確認に通りました: $*"
 }
 
+# --- 評価結果に残す実験条件（Issue #145） ---
+
+# コードの版を `<コミット> clean|dirty` の形で返す。調べられなければ空か、コミットだけを返す。
+code_version() {
+  local commit changes
+  commit="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null)" || return 0
+  changes="$(git -C "$REPO_DIR" status --porcelain 2>/dev/null)" || { echo "$commit"; return 0; }
+  if [[ -n "$changes" ]]; then echo "$commit dirty"; else echo "$commit clean"; fi
+}
+
+# 動いている推論サービスのモデルファイルのハッシュを、`<サービス> <sha256>  <パス>` の形で返す。
+model_files() {
+  local service running
+  running="$(compose ps --services --status running)" || return 0
+  for service in "$@"; do
+    grep -qx "$service" <<<"$running" || continue
+    compose exec -T "$service" sh -c \
+      'find -L /root/.cache /data -type f \( -name "*.gguf" -o -name "*.safetensors" \) -exec sha256sum {} + 2>/dev/null' \
+      </dev/null 2>/dev/null | sed "s/^/$service /" || true
+  done
+}
+
+# 認証情報を含むため、画面やファイルに出さず、conditions.py にだけ渡す。
+inspect_all() {
+  local ids images
+  ids="$(compose ps -q)" || ids=""
+  if [[ -n "$ids" ]]; then
+    # shellcheck disable=SC2086  # IDを1つずつ渡す
+    docker inspect $ids || true
+    # shellcheck disable=SC2086
+    images="$(docker inspect --format '{{.Image}}' $ids | sort -u)" || images=""
+    # shellcheck disable=SC2086
+    [[ -z "$images" ]] || docker image inspect $images || true
+  fi
+  compose_with_config config --format json || true
+}
+
+# conditions COMMAND [MODEL_FILES] [ARG...]
+conditions() {
+  local command="$1" hashes="${2:-}" volume
+  volume="$(docker volume inspect --format '{{.CreatedAt}}' "${PROJECT}_qdrant-data" 2>/dev/null)" || volume=""
+  inspect_all 2>/dev/null | python3 "$APP_DIR/staging/conditions.py" "$command" \
+    --indexes "$(staging_dir)/indexes" --code "$(code_version)" --volume "$volume" \
+    --model-files "$hashes" "${@:3}"
+}
+
 require_running() {
   local running
   running="$(compose ps --services --status running)"
@@ -137,6 +183,8 @@ cmd_start() {
   select_services "$@"
   preflight "${SELECTED[@]}"
   log_info "起動しています（初回はモデルのダウンロードに時間がかかります）: ${SELECTED[*]}"
+  STAGING_CODE="$(code_version)"
+  export STAGING_CODE
   # ブランチを切り替えた後に古いコードで評価しないよう、毎回イメージを作り直す。
   if ! compose_with_config up -d --build --wait "${SELECTED[@]}"; then
     compose ps -a
@@ -189,15 +237,28 @@ cmd_index() {
   require_input documents "$1"
   preflight indexer
   require_running qdrant
+  # 途中で失敗した索引を、前の条件のまま評価しないよう、先に「作成中」と記録する。
+  conditions index-begin "$(model_files embedding)" --documents "$(staging_dir)/documents/$1" || {
+    log_error "索引の条件を記録できないため、中止しました"
+    exit 1
+  }
   compose_with_config run --rm --build --no-deps indexer \
     python -m chiken_indexer.main --documents-file "/app/documents/$1"
+  conditions index-done || log_warn "索引の条件を記録できませんでした。評価結果では「不明」になります"
 }
 
 cmd_eval() {
   require_input questions "${1:-}"
   preflight eval
   require_running api
-  compose_with_config run --rm --build --no-deps eval "/app/questions/$1" "${@:2}"
+  log_info "実験条件を調べています（モデルファイルのハッシュの計算に時間がかかります）"
+  local found
+  found="$(conditions eval "$(model_files embedding reranker llm)")" || {
+    log_warn "実験条件を調べられませんでした。結果では「不明」になります"
+    found="{}"
+  }
+  compose_with_config run --rm --build --no-deps -e "CHIKEN_EVAL_CONDITIONS=$found" \
+    eval "/app/questions/$1" "${@:2}"
 }
 
 cmd_delete() {

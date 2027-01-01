@@ -60,6 +60,17 @@ cd chiken-staging
 
 索引の設定を変えて比べるときは、`staging.env` の `QDRANT_COLLECTION` を新しい名前にし、`start` をやり直してから `index` を実行する。
 
+`eval` は、実験条件（コードの版・文書の版・索引・モデル・設定）を調べて結果に残す（Issue #145、項目は
+[search-eval-setup.md](search-eval-setup.md) の6節）。正しく残すために、次のことを守る。
+
+- コードや `staging.env` を変えたら `start` をやり直す。結果には、動いている `api` の条件が残る。
+- 索引は `staging.sh index` で作る。作ったときの条件を `<保存先>/indexes/<索引の名前>.json` に残し、評価のときに読む。
+  作り直しに失敗した索引や、Volumeを消す前の記録は使わず、「不明」とする。
+- チャンク設定やEmbeddingを変えたのに同じ索引の名前を使うと、前の設定のチャンクが残る。注意を表示し、
+  違っていた条件を「不明」とする。
+
+`index` と `eval` は、毎回モデルファイルのハッシュを計算する。かかる時間は実機では未確認。
+
 ## 3. 起動前の確認
 
 `start`・`index`・`eval` は、次のどれかに当てはまると、理由を表示して起動しない（`app/staging/check.py`）。
