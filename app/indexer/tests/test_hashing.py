@@ -1,3 +1,4 @@
+from chiken_indexer import hashing
 from chiken_indexer.hashing import content_hash
 
 
@@ -20,3 +21,9 @@ def test_hash_is_hex_sha256_length():
     h = content_hash("題名", "/u", "本文")
     assert len(h) == 64
     int(h, 16)  # raises ValueError if not hex
+
+
+def test_index_format_version_changes_hash(monkeypatch):
+    base = content_hash("t", "/u", "hello")
+    monkeypatch.setattr(hashing, "INDEX_FORMAT_VERSION", hashing.INDEX_FORMAT_VERSION + 1)
+    assert content_hash("t", "/u", "hello") != base

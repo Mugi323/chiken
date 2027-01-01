@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from chiken_api.search import dedupe_by_document
 
 
@@ -53,6 +55,7 @@ from chiken_api.search import (  # noqa: E402
     Chunk,
     SearchService,
     extract_keywords,
+    keyword_condition,
     keyword_score,
     rerank_chunks,
     rrf_fuse,
@@ -112,10 +115,89 @@ def test_extract_keywords_picks_kanji_katakana_and_alnum():
     assert extract_keywords(query) == ["PCR", "アニーリング", "温度", "何度"]
 
 
-def test_extract_keywords_skips_hiragana_and_single_chars_and_dedupes():
+def test_extract_keywords_skips_hiragana_and_single_letters_and_dedupes():
     assert extract_keywords("これはなに？") == []
-    assert extract_keywords("a と 本") == []
+    assert extract_keywords("a と b") == []
     assert extract_keywords("PCR と pcr と PCR") == ["PCR"]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("鍵はどこ？", ["鍵"]),
+        ("この鍵と棚の場所", ["場所", "鍵", "棚"]),
+        ("鍵", ["鍵"]),
+        # 活用する語の一部・絞り込みに使えない漢字・助数詞は取り出さない。
+        ("使い方が分からない", []),
+        ("動かないときは？", []),
+        ("温度が上がる、値を落とす", ["温度", "値"]),
+        ("58度で3回", ["58"]),
+    ],
+)
+def test_extract_keywords_single_kanji(query, expected):
+    assert extract_keywords(query) == expected
+
+
+def test_extract_keywords_normalizes_width():
+    assert extract_keywords("ＰＣＲの温度") == ["PCR", "温度"]
+    assert extract_keywords("ｻｰﾊﾞの再起動") == ["サーバ", "再起動"]
+
+
+def test_extract_keywords_drops_single_kanji_first_when_over_limit():
+    query = "鍵の " + " ".join(f"KW{i}" for i in range(8))
+    assert extract_keywords(query) == [f"KW{i}" for i in range(8)]
+
+
+def test_keyword_score_ignores_width_differences():
+    assert keyword_score("ＰＣＲとｻｰﾊﾞ", ["PCR", "サーバ"]) == 2
+
+
+def test_keyword_score_matches_compound_written_separately():
+    keywords = ["遠心分離機使用方法"]
+    exact = keyword_score("遠心分離機使用方法", keywords)
+    separated = keyword_score("遠心分離機の使用方法", keywords)
+    assert exact == 1
+    assert 0.5 < separated < 1
+    # 一部の語が共通するだけの文書には一致しない。
+    assert keyword_score("顕微鏡の使用方法", keywords) == 0
+
+
+@pytest.mark.parametrize(
+    ("keyword", "text"),
+    [
+        ("AI", "AI倫理の指針"),
+        ("GPU", "使えるGPUsの一覧"),
+        ("LoRA", "LoRAの学習率"),
+        ("Qwen", "Qwen3-8Bを起動する"),
+        ("batch_size", "batch_size=8から試す"),
+        ("損失関数", "損失の関数を選ぶ"),
+        ("混合精度学習", "混合精度で学習する"),
+    ],
+)
+def test_keyword_score_matches_ai_terms(keyword, text):
+    assert keyword_score(text, [keyword]) > 0
+
+
+@pytest.mark.parametrize(
+    ("keyword", "text"),
+    [
+        ("AI", "train.pyをmainから呼び、emailで送る"),
+        ("RL", "worldのurlを開く"),
+        ("ML", "config.yamlとhtmlを編集する"),
+        ("LoRA", "exploration率を下げる"),
+        ("GPU", "CPUだけで動かす"),
+    ],
+)
+def test_keyword_score_does_not_match_inside_other_words(keyword, text):
+    assert keyword_score(text, [keyword]) == 0
+
+
+def test_keyword_condition_matches_normalized_field():
+    condition = keyword_condition("PCR")
+    assert (condition.key, condition.match.text) == ("text_normalized", "pcr")
+    compound = keyword_condition("使用方法").min_should
+    assert [c.match.text for c in compound.conditions] == ["使用", "用方", "方法"]
+    assert compound.min_count == 2
 
 
 def test_extract_keywords_keeps_model_numbers():
@@ -220,3 +302,16 @@ def test_hybrid_chunks_limits_candidates_passed_to_reranker():
     reranker = _FakeReranker([])
     SearchService(qdrant, "col").hybrid_chunks("それは", [0.1], candidates=5, reranker=reranker)
     assert len(reranker.calls[0][1]) == 5
+
+
+def test_hybrid_chunks_keeps_low_ranked_dense_hits_when_keyword_hits_are_many():
+    # Keywordの一致が多くても、Denseの下位にある候補をRerankの前に落とさない（Issue #119）。
+    qdrant = _FakeQdrant(
+        dense_points=[_point(f"d{i}", 0, f"dense{i}", 1 - i / 100) for i in range(5)],
+        scroll_points=[_point(f"k{i}", 0, f"PCR{i}") for i in range(10)],
+    )
+    reranker = _FakeReranker([])
+    SearchService(qdrant, "col").hybrid_chunks("PCR", [0.1], candidates=5, reranker=reranker)
+    texts = reranker.calls[0][1]
+    assert {f"dense{i}" for i in range(5)} <= set(texts)
+    assert len(texts) == 10

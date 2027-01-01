@@ -64,7 +64,9 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 
 ## 既知の制約
 
-- 差分判定は文書全体（タイトル・URL・本文）のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
+- 索引の作り方を変えたときは `hashing.py` の `INDEX_FORMAT_VERSION` を上げる。反映後の最初のサイクルで
+  全文書が索引化し直され、終わるまでの間、まだ作り直されていない文書はKeyword検索に出ないことがある。
+- 差分判定は文書全体（タイトル・URL・本文）と索引の作り方の版のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
   再Embeddingする（文書単位より細かい差分検出は未実装）。
 - 索引化は全文書を毎サイクル走査する（Outline側の更新イベントを購読するWebhook方式ではない）。
   文書数が非常に多い場合はサイクル時間が伸びる可能性がある。

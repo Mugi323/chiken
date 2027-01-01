@@ -8,7 +8,7 @@ chiken-api の `POST /chat` は、研究室の知識ベースを根拠にした*
 0. 会話の続き（リクエストに `history` がある）なら、直近 `RAG_HISTORY_MESSAGES` 件の会話と質問から、
    LLMで単独で意味が通る検索クエリを作る（「その手順は？」→「PCRの手順」, Issue #87）。以降の検索・Rerankはこのクエリで行う
 1. 質問（または書き換えた検索クエリ）をEmbeddingする
-2. ハイブリッド検索の候補を集める（Dense + Keyword → RRF、上位 `API_HYBRID_CANDIDATES` 件。
+2. ハイブリッド検索の候補を集める（Dense・Keywordの上位 `API_HYBRID_CANDIDATES` 件ずつ → RRF。
    [search-api-setup.md](search-api-setup.md) 4節）
 3. Reranker（[reranker-setup.md](reranker-setup.md)）で関連度順に並べ替える
 4. 関連度が `RAG_MIN_RERANK_SCORE`（既定0.3）以上の上位 `RAG_TOP_K`（既定5）件を根拠として選ぶ
@@ -76,7 +76,7 @@ LLMに渡す全体（システムの指示・根拠・会話・質問）と回�
 | `LLM_MAX_TOKENS` | 1024 | 回答の最大生成トークン数 |
 | `LLM_CONTEXT_SIZE` | 8192 | LLMの入力と回答を合わせた上限。`llm` の `--ctx-size` と同じ値にする（`--parallel` を増やす場合は [llm-setup.md](llm-setup.md) の「同時に処理する件数」を参照。`compose.cpu.yaml` では4096に上書き済み） |
 | `LLM_TIMEOUT_SECONDS` | 120 | LLMの呼び出し1回ごとの応答待ちのタイムアウト。順番待ちの時間も含む |
-| `API_HYBRID_CANDIDATES` | 20 | Rerankerに渡す候補チャンク数 |
+| `API_HYBRID_CANDIDATES` | 20 | Dense・Keywordそれぞれから取る候補チャンク数（Rerankerには最大でこの2倍を渡す） |
 
 ログには、渡した会話の件数と上限のため除いた件数・根拠の件数・引用された件数・回答を控えたかどうか・途中で切れたかどうか・各段階の処理時間を出す。
 質問本文（書き換えた検索クエリを含む）はログに出さない。
