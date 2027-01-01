@@ -24,7 +24,7 @@ from qdrant_client import QdrantClient
 from .embedding_client import EmbeddingClient
 from .llm_client import LLMClient
 from .points import OutlineDocumentSource, PointRules, PointsService
-from .rag import AIServiceError, EmbeddingError, RagService, Turn
+from .rag import AIServiceError, EmbeddingError, InputTooLongError, RagService, Turn
 from .reranker_client import RerankerClient
 from .search import SearchService, dedupe_chunks
 
@@ -51,6 +51,8 @@ HYBRID_CANDIDATES = int(_env("API_HYBRID_CANDIDATES", "20"))
 LLM_URL = _env("LLM_URL", "http://llm:80")
 LLAMA_API_KEY = _env("LLAMA_API_KEY")
 LLM_MAX_TOKENS = int(_env("LLM_MAX_TOKENS", "1024"))
+# LLMの入力と回答を合わせた上限。compose.yaml の llm の --ctx-size と同じ値にする（Issue #124）。
+LLM_CONTEXT_SIZE = int(_env("LLM_CONTEXT_SIZE", "8192"))
 LLM_TIMEOUT_SECONDS = float(_env("LLM_TIMEOUT_SECONDS", "120"))
 # RAGでLLMに渡す根拠の最大件数と、根拠として採用するRerank関連度（0〜1）の下限。
 RAG_TOP_K = int(_env("RAG_TOP_K", "5"))
@@ -73,7 +75,11 @@ search_service = SearchService(qdrant_client, QDRANT_COLLECTION)
 embedding_client = EmbeddingClient(EMBEDDING_URL)
 reranker_client = RerankerClient(RERANKER_URL)
 llm_client = LLMClient(
-    LLM_URL, LLAMA_API_KEY, max_tokens=LLM_MAX_TOKENS, timeout=LLM_TIMEOUT_SECONDS
+    LLM_URL,
+    LLAMA_API_KEY,
+    max_tokens=LLM_MAX_TOKENS,
+    timeout=LLM_TIMEOUT_SECONDS,
+    context_size=LLM_CONTEXT_SIZE,
 )
 rag_service = RagService(
     search_service,
@@ -214,6 +220,9 @@ def chat(request: ChatRequest) -> ChatResponse:
     except EmbeddingError as exc:
         logger.exception("Embedding取得に失敗しました")
         raise HTTPException(status_code=502, detail="embedding service error") from exc
+    except InputTooLongError as exc:
+        logger.warning("質問がLLMの入力上限に収まりません")
+        raise HTTPException(status_code=413, detail="question is too long") from exc
     except AIServiceError as exc:
         logger.exception("AIサービス（Reranker/LLM）の呼び出しに失敗しました")
         raise HTTPException(status_code=503, detail="AI service unavailable") from exc

@@ -252,6 +252,7 @@ Content-Type: application/json
 
 `history` があるときは、まず会話と質問からLLMで単独の検索クエリ（例:「PCRが失敗したときの対処」）を作って
 検索し、回答の生成時にも会話をLLMに渡す。使うのは直近 `RAG_HISTORY_MESSAGES`（既定6）件のみ。
+LLMの入力上限に収まらない場合は、古い会話から順に削る。
 
 ## Phase 4 chatレスポンス例
 
@@ -279,6 +280,7 @@ Content-Type: application/json
 - `abstained: true` は回答を控えたことを表す。関連度が `RAG_MIN_RERANK_SCORE` 以上の根拠が1件もない
   場合（LLMは呼ばない、`sources` は空）と、LLMが「資料からは分かりません。」と答えた場合の2通り。
 - `truncated: true` は、LLMの出力が長さの上限に達し、回答が途中で切れていることを表す。
+- 会話と根拠を削っても質問がLLMの入力上限に収まらない場合は413を返す。
 - Reranker・LLMが利用できない場合は503を返す。`/search` はこれらに依存せず動作し続ける。
 
 

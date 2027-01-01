@@ -186,6 +186,16 @@ def test_chat_returns_503_when_ai_service_down(monkeypatch):
     assert client.post("/chat", json={"question": "q"}).status_code == 503
 
 
+def test_chat_returns_413_when_question_does_not_fit(monkeypatch):
+    from chiken_api.rag import InputTooLongError
+
+    def _raise(question, top_k=None, history=None):
+        raise InputTooLongError("too long")
+
+    monkeypatch.setattr(main.rag_service, "answer", _raise)
+    assert client.post("/chat", json={"question": "q"}).status_code == 413
+
+
 def test_chat_returns_502_when_embedding_down(monkeypatch):
     from chiken_api.rag import EmbeddingError
 
