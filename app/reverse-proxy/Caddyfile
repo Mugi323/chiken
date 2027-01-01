@@ -18,6 +18,7 @@
 # （ACME）は利用できない。代わりにCaddy組み込みの内部CA（tls internal）でサーバ証明書を
 # 自動発行・更新する。研究室メンバーの各端末には、このCaddyが生成したルートCA証明書を
 # 一度だけ信頼登録してもらう必要がある（配布手順: docs/design/reverse-proxy-setup.md）。
+# 登録に使うファイルは、末尾の http:// サイトから配信する（Issue #105）。
 #
 # ホスト名をスキームなしで書くと、Caddyの自動HTTPS機能によりHTTP(80番)→HTTPS(443番)への
 # リダイレクトも自動で設定される。
@@ -59,5 +60,51 @@ portal.lab.local {
 	handle {
 		root * /srv/portal
 		file_server
+	}
+}
+
+# 端末の初期設定ファイルの配布ページ（Issue #105）: http://<サーバのLAN内IP>/
+# hosts設定・証明書登録の前に開くため、ホスト名ではなくIP、HTTPSではなくHTTPで配信する。
+# 上の3つのホスト名のHTTP→HTTPSリダイレクトは、Caddyがこのサイトより先に評価する。
+http:// {
+	# Hostの値を setup-client.bat（管理者権限で動く）へ埋め込むため、値の全体が正しい
+	# IPv4アドレスのときだけ配信する。ポート番号付きやホスト名は対象外。
+	@ipv4 header_regexp ip Host ^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$
+
+	handle @ipv4 {
+		header Cache-Control no-store
+
+		handle / {
+			root * /srv/client-setup
+			file_server
+		}
+
+		handle /setup-client.bat {
+			header Content-Type application/octet-stream
+			header Content-Disposition `attachment; filename="setup-client.bat"`
+			templates {
+				mime application/octet-stream
+				root /srv/client-scripts
+			}
+			respond `{{readFile "/setup-client.bat" | replace "set HOST_IP=192.0.2.1" (printf "set HOST_IP=%s" (placeholder "http.regexp.ip.0"))}}`
+		}
+
+		# 同じフォルダに秘密鍵（root.key等）があるため、パスは必ず root.crt に固定する。
+		handle /chiken-root-ca.crt {
+			header Content-Type application/x-x509-ca-cert
+			header Content-Disposition `attachment; filename="chiken-root-ca.crt"`
+			root * /data/caddy/pki/authorities/local
+			rewrite * /root.crt
+			file_server
+		}
+
+		handle {
+			respond 404
+		}
+	}
+
+	# IP以外は何も配信せず、Caddyの自動HTTPSと同じ転送だけを行う（このサイトを足す前と同じ動作）。
+	handle {
+		redir https://{host}{uri} 308
 	}
 }
