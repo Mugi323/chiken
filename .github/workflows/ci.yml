@@ -22,7 +22,7 @@ jobs:
       # 1つが失敗しても、残りの結果を確認できるようにする。
       fail-fast: false
       matrix:
-        app: [api, indexer, eval]
+        app: [api, indexer, eval, staging]
     defaults:
       run:
         working-directory: app/${{ matrix.app }}

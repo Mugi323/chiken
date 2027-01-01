@@ -67,7 +67,8 @@ chiken/
 ├─ app/                  # 実行設定（Git管理）
 │  ├─ reverse-proxy/     # Reverse Proxy設定
 │  ├─ config/            # 各種設定ファイル
-│  └─ scripts/           # 運用スクリプト（setup.sh / start.sh / stop.sh）
+│  ├─ scripts/           # 運用スクリプト（setup.sh / start.sh / stop.sh、検証環境用の staging.sh）
+│  └─ staging/           # 検証環境の起動前の確認とテスト
 ├─ docs/                 # 運用・設計資料
 │  ├─ system_design_v1.4.md
 │  ├─ design/            # 設計関連資料
@@ -145,6 +146,7 @@ Issue作成 → ブランチ作成 → 実装 → Push → Pull Request → CI �
 - [システム設計書 v1.4](docs/system_design_v1.4.md) — アーキテクチャ、コンポーネント設計、セキュリティ、バックアップ・復旧、導入ロードマップなどの詳細
 - [起動・停止スクリプトの使い方](docs/design/scripts-usage.md) — `app/scripts/` の `setup.sh` / `start.sh` / `stop.sh` の使い方
 - [GPU非搭載の開発機での起動](docs/design/cpu-dev-setup.md) — `CHIKEN_CPU=1` でCPU用overrideを重ねて起動する方法
+- [検証環境の準備と起動](docs/design/staging-setup.md) — 本番と分けて変更を試す `staging.sh` の使い方
 - [文書データの保存先の指定](docs/design/data-dir-setup.md) — `CHIKEN_DATA_DIR` で正本データを `/srv/chiken/data` 等へ保存する方法
 - [AI系コンテナイメージの版の固定と更新](docs/design/ai-image-versions.md) — LLM・Reranker・Embeddingの版を上げる手順
 - [バックアップからの復元手順](docs/design/restore-guide.md) — 復元の練習（`restore-test.sh`）と、障害時に本番を戻す手順

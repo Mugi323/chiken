@@ -10,7 +10,8 @@ Issue #24で追加した `app/scripts/` 配下のスクリプトにより、`app
 - `setup.sh` — `config/docker.env` / `config/authentik.env` の初回生成（シークレット・DBパスワード自動生成）
 - `start.sh` — `setup.sh` を確認した上で `docker compose up -d` する（日常の起動用）
 - `stop.sh` — `docker compose down` する（日常の停止用。データは保持）
-- `lib.sh` — 上記3スクリプトが共有する内部ヘルパー（直接実行しない）
+- `staging.sh` — 本番と分けた検証環境の準備・起動・停止（[staging-setup.md](staging-setup.md)）。本番には使わない
+- `lib.sh` — 上記のスクリプトが共有する内部ヘルパー（直接実行しない）
 
 ## 1. 初回セットアップ: `setup.sh`
 

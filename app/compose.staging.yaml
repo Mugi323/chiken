@@ -1,0 +1,95 @@
+# 検証環境（ステージング）の構成（Issue #144）。本番と同じサーバで、本番に触れずに評価するためのもの。
+#
+# 直接 `docker compose` に渡さず、必ず app/scripts/staging.sh から使う。プロジェクト名を `-p` で固定し、
+# 起動前の確認（app/staging/check.py）を通すため（手順: docs/design/staging-setup.md）。
+#
+# イメージの版と起動設定は compose.yaml から extends で引き継ぐ。ここには、検証環境で変える点だけを書く。
+# - env_file・depends_on・bind mount は追加ではなく差し替えが必要なため、!override を付ける
+# - 使うときだけ起動するため、サーバの再起動やエラーの後に自動で起動し直さない（restart: "no"）
+# - mem_limit と memswap_limit を同じ値にして、スワップも使わせない
+# - LLAMA_ARG_CACHE_RAM は llama.cpp の --cache-ram と同じ設定（MiB）。command に書くと
+#   compose.yaml の起動設定を丸ごと書き写すことになるため、環境変数で渡す
+services:
+  qdrant:
+    extends:
+      file: compose.yaml
+      service: qdrant
+    restart: "no"
+    env_file: !override [./config/staging.env]
+    mem_limit: 1g
+    memswap_limit: 1g
+
+  embedding:
+    extends:
+      file: compose.yaml
+      service: embedding
+    restart: "no"
+    mem_limit: 2g
+    memswap_limit: 2g
+
+  reranker:
+    extends:
+      file: compose.yaml
+      service: reranker
+    restart: "no"
+    environment:
+      LLAMA_ARG_CACHE_RAM: "0"
+    mem_limit: 2g
+    memswap_limit: 2g
+
+  llm:
+    extends:
+      file: compose.yaml
+      service: llm
+    restart: "no"
+    env_file: !override [./config/staging.env]
+    environment:
+      LLAMA_ARG_CACHE_RAM: "2048"
+    mem_limit: 4g
+    memswap_limit: 4g
+
+  # embedding は起動しないことも選べるため、待つ相手から外す。
+  api:
+    extends:
+      file: compose.yaml
+      service: api
+    restart: "no"
+    env_file: !override [./config/staging.env]
+    depends_on: !override
+      qdrant:
+        condition: service_healthy
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  # 常駐させず、`staging.sh index` で1回だけ動かす。文書はOutlineではなく書き出したファイルから読む（Issue #143）。
+  indexer:
+    extends:
+      file: compose.yaml
+      service: indexer
+    restart: "no"
+    profiles: [tools]
+    env_file: !override [./config/staging.env]
+    depends_on: !override
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - ${CHIKEN_STAGING_DIR:?}/documents:/app/documents:ro
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  eval:
+    extends:
+      file: compose.yaml
+      service: eval
+    env_file: !override [./config/staging.env]
+    volumes: !override
+      - ${CHIKEN_STAGING_DIR:?}/questions:/app/questions:ro
+      - ${CHIKEN_STAGING_DIR:?}/results:/app/results
+    mem_limit: 512m
+    memswap_limit: 512m
+
+volumes:
+  qdrant-data:
+  embedding-model-cache:
+  llm-model-cache:
+  reranker-model-cache:
