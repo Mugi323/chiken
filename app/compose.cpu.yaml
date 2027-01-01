@@ -29,12 +29,14 @@ services:
     image: ghcr.io/ggml-org/llama.cpp:server-b11277@sha256:6d607629e3dd5e85f45c43d1494648126cb3f93f2122c9cd53f43242c94cde14
     # RAM 7GB程度の開発機でも他サービスと同時稼働できるよう、Qwen3-1.7B（公式GGUFは
     # Q8_0のみ提供、約1.8GB）を使い、コンテキスト長も本番より短くする。
+    # --parallel の理由は compose.yaml の llm を参照（Issue #124）。
     command:
       [
         "--hf-repo", "Qwen/Qwen3-1.7B-GGUF",
         "--hf-file", "Qwen3-1.7B-Q8_0.gguf",
         "--host", "0.0.0.0",
         "--port", "80",
+        "--parallel", "1",
         "--n-gpu-layers", "0",
         "--ctx-size", "4096",
       ]

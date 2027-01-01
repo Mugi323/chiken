@@ -151,12 +151,16 @@ services:
     # compose.yaml自体は ${VAR} 展開をしない設計のため、コマンド引数には書かない
     # （docs/design/scripts-usage.md参照）。
     # --ctx-size を変えるときは、config/docker.env の LLM_CONTEXT_SIZE も同じ値にする（Issue #124）。
+    # --parallel の既定は4件同時で、--ctx-size を全件で分け合う。合計が超えると処理中の全件が失敗するため、
+    # 1件ずつ処理する。増やすときは、LLM_CONTEXT_SIZE は変えずに --ctx-size を件数倍にする
+    # （docs/design/llm-setup.md、Issue #124）。
     command:
       [
         "--hf-repo", "Qwen/Qwen3-8B-GGUF",
         "--hf-file", "Qwen3-8B-Q4_K_M.gguf",
         "--host", "0.0.0.0",
         "--port", "80",
+        "--parallel", "1",
         "--n-gpu-layers", "99",
         "--ctx-size", "8192",
       ]
