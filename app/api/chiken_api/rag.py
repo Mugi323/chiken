@@ -5,6 +5,7 @@
   → 検索クエリをEmbedding → Hybrid検索の候補（Dense + Keyword → RRF）→ Rerank
   → 関連度がしきい値以上の上位k件を根拠として選ぶ
   → 根拠が1件もなければLLMを呼ばずに回答を控える
+  → LLMの入力上限に収まるよう、古い会話、関連度の低い根拠の順に削る（Issue #124）
   → [S1]..[Sk] を付けた根拠をLLMに渡し、各主張にSource IDを付けて回答させる
 
 プロンプト組み立て・引用抽出・根拠選択は純関数にしてI/Oと分け、単体テストしやすくしている。
@@ -91,6 +92,8 @@ class Embedder(Protocol):
 class ChatModel(Protocol):
     def chat(self, messages: list[dict[str, str]]) -> LLMReply: ...
 
+    def fits(self, messages: list[dict[str, str]]) -> bool: ...
+
 
 @dataclass(frozen=True)
 class Turn:
@@ -125,6 +128,10 @@ class AIServiceError(RuntimeError):
     """RerankerまたはLLMが利用できない（AI系サービスの障害）。"""
 
 
+class InputTooLongError(RuntimeError):
+    """会話と根拠を削っても、質問がLLMの入力上限に収まらない。"""
+
+
 def select_sources(chunks: list[Chunk], top_k: int, min_score: float) -> list[Chunk]:
     """Rerank済み（関連度降順）のchunksから、しきい値以上の上位top_k件を選ぶ。"""
     return [c for c in chunks if c.score >= min_score][:top_k]
@@ -146,6 +153,14 @@ def trim_history(history: list[Turn], max_messages: int) -> list[Turn]:
         if content:
             trimmed.append(Turn(turn.role, content))
     return trimmed
+
+
+def drop_oldest_exchange(history: list[Turn]) -> list[Turn]:
+    """最も古い質問と、それに続く回答を除く（質問のない回答だけを先頭に残さない）。"""
+    rest = history[1:]
+    while rest and rest[0].role == "assistant":
+        rest = rest[1:]
+    return rest
 
 
 def build_rewrite_messages(question: str, history: list[Turn]) -> list[dict[str, str]]:
@@ -231,11 +246,18 @@ class RagService:
         query = question
         if history:
             started = time.perf_counter()
-            try:
-                rewritten = self._llm.chat(build_rewrite_messages(question, history)).text
-            except Exception as exc:
-                raise AIServiceError("llm error (query rewrite)") from exc
-            query = parse_search_query(rewritten, fallback=question)
+            # 書き換えでも入力上限を守る。会話を渡せなければ、元の質問のまま検索する。
+            rewrite_history = history
+            while rewrite_history and not self._llm.fits(
+                build_rewrite_messages(question, rewrite_history)
+            ):
+                rewrite_history = drop_oldest_exchange(rewrite_history)
+            if rewrite_history:
+                try:
+                    reply = self._llm.chat(build_rewrite_messages(question, rewrite_history))
+                except Exception as exc:
+                    raise AIServiceError("llm error (query rewrite)") from exc
+                query = parse_search_query(reply.text, fallback=question)
             timings["rewrite_ms"] = _elapsed_ms(started)
 
         started = time.perf_counter()
@@ -266,8 +288,9 @@ class RagService:
             return RagAnswer(ABSTAIN_ANSWER, abstained=True, sources=[], timings_ms=timings)
 
         started = time.perf_counter()
+        messages, selected, used_history = self._fit_messages(question, selected, history)
         try:
-            reply = self._llm.chat(build_messages(question, selected, history))
+            reply = self._llm.chat(messages)
         except Exception as exc:
             raise AIServiceError("llm error") from exc
         timings["llm_ms"] = _elapsed_ms(started)
@@ -280,9 +303,10 @@ class RagService:
         ]
         abstained = is_no_answer(answer)
         logger.info(
-            "RAG: 履歴%d件, 根拠%d件（引用%d件）, abstained=%s, truncated=%s, "
-            "search=%dms rerank=%dms llm=%dms",
-            len(history),
+            "RAG: 履歴%d件（長さの上限で%d件を除外）, 根拠%d件（引用%d件）, "
+            "abstained=%s, truncated=%s, search=%dms rerank=%dms llm=%dms",
+            len(used_history),
+            len(history) - len(used_history),
             len(selected),
             len(cited),
             abstained,
@@ -298,6 +322,24 @@ class RagService:
             timings_ms=timings,
             truncated=reply.truncated,
         )
+
+    def _fit_messages(
+        self, question: str, sources: list[Chunk], history: list[Turn]
+    ) -> tuple[list[dict[str, str]], list[Chunk], list[Turn]]:
+        """LLMの入力上限に収まるまで、古い会話、関連度の低い根拠の順に削る。
+
+        根拠は最低1件残す。それでも収まらなければInputTooLongErrorにする。
+        """
+        while True:
+            messages = build_messages(question, sources, history)
+            if self._llm.fits(messages):
+                return messages, sources, history
+            if history:
+                history = drop_oldest_exchange(history)
+            elif len(sources) > 1:
+                sources = sources[:-1]
+            else:
+                raise InputTooLongError("question and source exceed the LLM context size")
 
 
 def _elapsed_ms(started: float) -> int:

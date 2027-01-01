@@ -11,10 +11,12 @@ from chiken_api.rag import (
     SYSTEM_PROMPT,
     AIServiceError,
     EmbeddingError,
+    InputTooLongError,
     RagService,
     Turn,
     build_messages,
     build_rewrite_messages,
+    drop_oldest_exchange,
     extract_citations,
     is_no_answer,
     parse_search_query,
@@ -184,6 +186,10 @@ class _Reranker:
         return self.ranked
 
 
+def _length(messages):
+    return sum(len(m["content"]) for m in messages)
+
+
 class _LLM:
     def __init__(
         self,
@@ -192,7 +198,9 @@ class _LLM:
         rewrite="書き換えたクエリ",
         rewrite_error=None,
         truncated=False,
+        max_chars=None,
     ):
+        self.max_chars = max_chars
         self.answer = answer
         self.truncated = truncated
         self.error = error
@@ -200,6 +208,9 @@ class _LLM:
         self.rewrite_error = rewrite_error
         self.messages = None
         self.rewrite_messages = None
+
+    def fits(self, messages):
+        return self.max_chars is None or _length(messages) <= self.max_chars
 
     def chat(self, messages):
         if messages[0]["content"] == REWRITE_SYSTEM_PROMPT:
@@ -374,3 +385,92 @@ def test_answer_raises_ai_service_error_on_rewrite_failure():
     llm = _LLM(rewrite_error=RuntimeError("down"))
     with pytest.raises(AIServiceError):
         _service([_chunk("a", 0)], [(0, 0.9)], llm).answer("q", history=[Turn("user", "前")])
+
+
+# --- LLMの入力上限（Issue #124） ---
+
+
+def _long_history():
+    return [
+        Turn(role, f"{role}{i}" + "あ" * 500) for i in range(1, 4) for role in ("user", "assistant")
+    ]
+
+
+def test_drop_oldest_exchange_removes_question_and_its_answer():
+    history = [Turn("user", "1"), Turn("assistant", "2"), Turn("user", "3")]
+    assert drop_oldest_exchange(history) == [Turn("user", "3")]
+    assert drop_oldest_exchange([Turn("assistant", "1"), Turn("user", "2")]) == [Turn("user", "2")]
+    assert drop_oldest_exchange([Turn("user", "1")]) == []
+
+
+def test_short_conversation_messages_are_unchanged():
+    llm = _LLM("58度です[S1]。", max_chars=5000)
+    history = [Turn("user", "PCRとは？"), Turn("assistant", "DNAを増やす方法です[S1]。")]
+    _service([_chunk("a", 0, "58度")], [(0, 0.9)], llm).answer("温度は？", history=history)
+    # 上限の処理を入れる前の内容を、そのまま書き出したもの
+    assert llm.messages == [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "PCRとは？"},
+        {"role": "assistant", "content": "DNAを増やす方法です。"},
+        {
+            "role": "user",
+            "content": "# 資料\n\n[S1] タイトル: タイトルa\n58度\n\n# 質問\n\n温度は？",
+        },
+    ]
+    assert llm.rewrite_messages == [
+        {"role": "system", "content": REWRITE_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": "# これまでの会話\n\nユーザー: PCRとは？\n\n"
+            "アシスタント: DNAを増やす方法です。\n\n# 最新の質問\n\n温度は？\n\n# 検索クエリ",
+        },
+    ]
+
+
+def test_long_conversation_drops_oldest_exchanges_first():
+    chunk = _chunk("a", 0, "根拠本文")
+    history = _long_history()
+    limit = _length(build_messages("温度は？", [chunk], history[2:]))
+    llm = _LLM("答え[S1]", max_chars=limit)
+    result = _service([chunk], [(0, 0.9)], llm).answer("温度は？", history=history)
+    assert llm.messages == build_messages("温度は？", [chunk], history[2:])
+    assert [s.id for s in result.sources] == ["S1"]
+
+
+def test_long_sources_drop_all_history_then_lowest_ranked_source():
+    chunks = [_chunk(d, 0, d * 1000) for d in "abc"]
+    limit = _length(build_messages("温度は？", chunks[:2]))
+    llm = _LLM("答え[S1]", max_chars=limit)
+    result = _service(chunks, [(0, 0.9), (1, 0.8), (2, 0.7)], llm).answer(
+        "温度は？", history=[Turn("user", "前の質問"), Turn("assistant", "前の回答")]
+    )
+    assert llm.messages == build_messages("温度は？", chunks[:2])
+    # 実際に渡した根拠だけを返す
+    assert [s.chunk.document_id for s in result.sources] == ["a", "b"]
+
+
+def test_raises_without_calling_llm_when_question_and_one_source_do_not_fit():
+    llm = _LLM("呼ばれないはず", max_chars=10)
+    with pytest.raises(InputTooLongError):
+        _service([_chunk("a", 0)], [(0, 0.9)], llm).answer("質問")
+    assert llm.messages is None
+
+
+def test_rewrite_drops_oldest_exchanges_when_too_long():
+    history = _long_history()
+    limit = _length(build_rewrite_messages("温度は？", history[4:]))
+    llm = _LLM("答え[S1]", max_chars=limit)
+    _service([_chunk("a", 0)], [(0, 0.9)], llm).answer("温度は？", history=history)
+    assert llm.rewrite_messages == build_rewrite_messages("温度は？", history[4:])
+
+
+def test_rewrite_is_skipped_when_no_history_fits():
+    embedder = _RecordingEmbedder()
+    history = [Turn("user", "あ" * 1000)]
+    limit = _length(build_rewrite_messages("温度は？", history)) - 1
+    llm = _LLM("答え[S1]", max_chars=limit)
+    _service([_chunk("a", 0)], [(0, 0.9)], llm, embedder=embedder).answer(
+        "温度は？", history=history
+    )
+    assert llm.rewrite_messages is None
+    assert embedder.texts == ["温度は？"]
