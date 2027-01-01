@@ -82,7 +82,7 @@ Outline・Authentikの正本データ（DB・添付ファイル）をnamed volum
 
 `app/config/docker.env` の `CHIKEN_BACKUP_DIR`（絶対パス）配下に、`YYYY-MM-DD_HHMMSS/` のスナップショットを作り
 `latest` を最新へ向ける。中身は Outline・Authentik の `pg_dump -Fc`、Outline の添付ファイル、Authentik のデータ、
-`config/*.env`（シークレットを含むが、運用方針として誰でも読める権限で保存）。前回から変わらないファイルは `rsync --link-dest` の
+`config/*.env`。前回から変わらないファイルは `rsync --link-dest` の
 ハードリンクで共有するため、増える容量は差分だけ。`CHIKEN_BACKUP_KEEP`（既定7）より古いものは削除する。
 Qdrant・モデルキャッシュ・Caddyの証明書は再生成できるため対象外。
 
