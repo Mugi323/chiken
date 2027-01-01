@@ -14,13 +14,25 @@
 
 Chikenは、研究室内の1台のデスクトップPCをサーバとして利用し、Notionのような操作感で研究室ノウハウを蓄積・整理・共有する知識基盤です。
 
-第一段階では知識蓄積機能（Outline Wiki）だけを完成させ、文書取り込み・Semantic Search・RAG/ローカルLLM機能は後から独立して追加できる段階構成とします。研究データを外部クラウドへ送らないことを基本方針とします。
+知識の蓄積（Outline Wiki）を土台に、Semantic Searchと、ローカルLLMによる出典付きのAI回答を備えています。既存文書の取り込みは未実装です。研究データを外部クラウドへ送らないことを基本方針とします。
+
+## できること
+
+入口はポータル（`https://portal.lab.local/`）です。ここから各機能を開きます。
+
+| 機能 | 内容 |
+|---|---|
+| Outline | 実験手順・トラブル事例・会議メモなどを書いて共有する |
+| Search | 文書を検索する。AIに質問して、出典付きの回答を得る。続けて質問すると、それまでの会話を踏まえて答える |
+| Points | 公開した文書の数と文字数に応じた、貢献ポイントのランキングを見る |
+
+このほか、利用者の新規登録と、データの自動バックアップの機能があります。
 
 ## 最も重要な考え方
 
-Chikenの中心はOutlineに保存された知識です。Phase 1ではOutlineだけで価値を成立させます。将来追加する文書取り込み処理、Qdrantの索引、Embedding、RAG、LLMはすべて再構築・交換可能な派生機能とし、知識資産を特定のAI技術へ依存させません。
+Chikenの中心はOutlineに保存された知識です。Outlineだけでも価値が成り立つようにします。Qdrantの索引、Embedding、RAG、LLMと、今後追加する文書取り込み処理は、すべて再構築・交換可能な派生機能です。知識資産を特定のAI技術へ依存させません。
 
-最終形でも回答の正本はAIではなくOutline原文とし、検索結果・回答には原文タイトル・章・Outlineへのリンクを付けます。
+回答の正本はAIではなくOutline原文とし、検索結果・回答には原文タイトルとOutlineへのリンクを付けます。
 
 ## システム構成
 
@@ -37,19 +49,19 @@ Chikenの中心はOutlineに保存された知識です。Phase 1ではOutline�
 
 ## フェーズ構成
 
-| Phase | 名称 | 内容 | 主な技術 |
-|---|---|---|---|
-| Phase 1 | Chiken Knowledge | Outline Wikiによる知識蓄積・検索・権限管理 | Outline + PostgreSQL + Redis + Reverse Proxy |
-| Phase 2 | Document Import / Knowledge Circulation | 既存文書の取り込み・下書き生成 | Document Importer |
-| Phase 3 | Chiken Search | Outline文書のSemantic Search | Qdrant + Qwen3-Embedding-0.6B |
-| Phase 4 | Chiken AI | 出典付きRAG回答（ローカルLLM） | llama.cpp + Qwen3-Reranker-0.6B |
+| Phase | 名称 | 状態 | 内容 | 主な技術 |
+|---|---|---|---|---|
+| Phase 1 | Chiken Knowledge | 実装済み | Outline Wikiによる知識蓄積・検索・権限管理 | Outline + Authentik + PostgreSQL + Redis + Caddy |
+| Phase 2 | Document Import / Knowledge Circulation | **未実装** | 既存文書の取り込み・下書き生成 | 未定 |
+| Phase 3 | Chiken Search | 実装済み | Outline文書のSemantic Search | Qdrant + Qwen3-Embedding-0.6B |
+| Phase 4 | Chiken AI | 実装済み | 出典付きRAG回答（ローカルLLM） | llama.cpp + Qwen3-Reranker-0.6B |
 
 各Phaseは単独で利用価値を持ち、後段のAI機能が停止してもPhase 1の知識蓄積・閲覧は継続できます。
 
-- **Phase 1**: 研究者が `knowledge.lab.local` を開き、Outlineへ実験手順・トラブル事例・会議メモなどを蓄積する。
-- **Phase 2**: PDF・Word・PowerPoint・Markdown等を取り込み、Outline下書きとして生成する。研究者が確認・公開した後に検索/RAG対象へ反映する。
-- **Phase 3**: 公開済み知識をIndexerで索引化し、Embedding + QdrantによるSemantic Searchを追加する。検索結果は必ず元のOutlineページへ戻れるようにする。
-- **Phase 4**: Keyword Search、Reranker、ローカルLLMを追加し、RAGによる出典付き回答を提供する。根拠がない場合は回答を控える。
+- **Phase 1**: 研究者がポータルからOutlineを開き、実験手順・トラブル事例・会議メモなどを蓄積する。
+- **Phase 2（未実装）**: PDF・Word・PowerPoint・Markdown等を取り込み、Outline下書きとして生成する計画。研究者が確認・公開した後に検索/RAG対象へ反映する。
+- **Phase 3**: 公開済み知識をIndexerで索引化し、Embedding + QdrantによるSemantic Searchを提供する。検索結果から元のOutlineページを開ける。
+- **Phase 4**: Keyword Search・Reranker・ローカルLLMを組み合わせ、RAGによる出典付き回答を提供する。根拠がない場合は回答を控える。
 
 詳細は設計書（[docs/system_design_v1.4.md](docs/system_design_v1.4.md)）を参照してください。
 
@@ -64,21 +76,29 @@ Chikenの中心はOutlineに保存された知識です。Phase 1ではOutline�
 
 ```
 chiken/
-├─ app/                  # 実行設定（Git管理）
-│  ├─ reverse-proxy/     # Reverse Proxy設定
-│  ├─ config/            # 各種設定ファイル
-│  └─ scripts/           # 運用スクリプト（setup.sh / start.sh / stop.sh）
+├─ app/                  # アプリ本体と実行設定
+│  ├─ compose.yaml       # 全サービスの構成（compose.cpu.yaml・compose.data.yaml は追加設定）
+│  ├─ portal/            # ポータル（入口の画面）
+│  ├─ search-ui/         # 検索・AI回答の画面
+│  ├─ points-ui/         # 貢献ポイントの画面
+│  ├─ api/               # 検索・AI回答・貢献ポイントのAPI
+│  ├─ indexer/           # Outlineの文書を検索用の索引に入れる処理
+│  ├─ eval/              # 検索の評価ツール
+│  ├─ authentik/         # ログイン基盤（Authentik）の設定
+│  ├─ reverse-proxy/     # Reverse Proxy（Caddy）の設定
+│  ├─ config/            # 環境変数のテンプレート
+│  └─ scripts/           # 運用スクリプト（起動・停止、バックアップ、復元の練習など）
 ├─ docs/                 # 運用・設計資料
 │  ├─ system_design_v1.4.md
-│  ├─ design/            # 設計関連資料
+│  ├─ design/            # 機能ごとの手順書
 │  └─ images/            # ロゴ・図版
-└─ .github/              # Issue/PRテンプレート
+└─ .github/              # PRテンプレート、CI
 ```
 
 ## リリースブランチ
 
 研究室サーバへの導入は、安定版ブランチ `release/v2-points`
-（タグ `v2.1.0`。Phase 1〜4に、貢献ポイント・バックアップと復元の練習などを加えた版）から行います。
+（タグ `v2.1.0`。Phase 1・3・4に、貢献ポイント・バックアップと復元の練習などを加えた版）から行います。
 `main`は開発の最新状態を追跡するため、サーバ導入時は必ずリリースブランチを指定してください。
 
 ```bash
@@ -142,11 +162,10 @@ Issue作成 → ブランチ作成 → 実装 → Push → Pull Request → CI �
 
 ## 関連ドキュメント
 
-- [システム設計書 v1.4](docs/system_design_v1.4.md) — アーキテクチャ、コンポーネント設計、セキュリティ、バックアップ・復旧、導入ロードマップなどの詳細
-- [起動・停止スクリプトの使い方](docs/design/scripts-usage.md) — `app/scripts/` の `setup.sh` / `start.sh` / `stop.sh` の使い方
-- [GPU非搭載の開発機での起動](docs/design/cpu-dev-setup.md) — `CHIKEN_CPU=1` でCPU用overrideを重ねて起動する方法
-- [文書データの保存先の指定](docs/design/data-dir-setup.md) — `CHIKEN_DATA_DIR` で正本データを `/srv/chiken/data` 等へ保存する方法
-- [AI系コンテナイメージの版の固定と更新](docs/design/ai-image-versions.md) — LLM・Reranker・Embeddingの版を上げる手順
-- [バックアップからの復元手順](docs/design/restore-guide.md) — 復元の練習（`restore-test.sh`）と、障害時に本番を戻す手順
-- [Reranker基盤の動作確認](docs/design/reranker-setup.md) — llama.cpp + Qwen3-Reranker-0.6B（Phase 4）
-- [RAG（/chat）の動作確認](docs/design/rag-setup.md) — 出典付き回答の仕組み・設定・GPU機での確認項目（Phase 4）
+- **全体の設計を知る**: [システム設計書 v1.4](docs/system_design_v1.4.md)
+- **サーバに導入する**: [導入手順](docs/design/linux-server-deployment.md)・[Reverse Proxy](docs/design/reverse-proxy-setup.md)・[Authentik](docs/design/authentik-setup.md)・[データの保存先](docs/design/data-dir-setup.md)
+- **日々の運用をする**: [起動・停止などのスクリプト](docs/design/scripts-usage.md)・[版の切り替えと戻し方](docs/design/release-guide.md)・[バックアップからの復元](docs/design/restore-guide.md)・[AI系イメージの版の更新](docs/design/ai-image-versions.md)
+- **画面を確認する**: [ポータル](docs/design/portal-setup.md)・[Search](docs/design/search-ui-setup.md)・[Points](docs/design/points-setup.md)
+- **検索を設定・評価する**: [Qdrant・Embedding](docs/design/search-infra-setup.md)・[Indexer](docs/design/indexer-setup.md)・[検索API](docs/design/search-api-setup.md)・[検索の評価](docs/design/search-eval-setup.md)
+- **AI回答を設定する**: [LLM](docs/design/llm-setup.md)・[Reranker](docs/design/reranker-setup.md)・[RAG](docs/design/rag-setup.md)
+- **GPUのない開発機で動かす**: [CPU用の起動方法](docs/design/cpu-dev-setup.md)
