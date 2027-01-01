@@ -36,6 +36,10 @@ LLMに渡す全体（システムの指示・根拠・会話・質問）と回�
 
 検索クエリの書き換えでも、同じように古い会話から削る。会話を1つも渡せなければ、書き換えずに元の質問で検索する。
 
+この上限は質問1件ごとのもの。同時に使ったときに合計が `--ctx-size` を超えないよう、`llm` は `--parallel 1` で
+1件ずつ処理する。後から来た質問は順番を待つ。理由、待ち時間の目安、件数の増やし方は
+[llm-setup.md](llm-setup.md) の「同時に処理する件数」を参照。
+
 ### トークン数の数え方
 
 | 方法 | 良い点 | 問題点 |
@@ -55,6 +59,7 @@ LLMに渡す全体（システムの指示・根拠・会話・質問）と回�
 | Embedding停止 | 502 | 502 |
 | Reranker停止 | 503 | semantic: 正常 / hybrid: RRF順で返す |
 | LLM停止 | 503（根拠なしで回答を控える場合は200） | 正常 |
+| 順番待ちを含むLLMの呼び出し1回が `LLM_TIMEOUT_SECONDS` を超える | その質問だけ503 | 正常 |
 | `/tokenize` だけ失敗 | 文字数の見積もりで続ける | 正常 |
 | 質問と根拠1件でも入力上限を超える | 413 | 正常 |
 
@@ -69,8 +74,8 @@ LLMに渡す全体（システムの指示・根拠・会話・質問）と回�
 | `RAG_MIN_RERANK_SCORE` | 0.3 | 根拠として採用するRerank関連度の下限 |
 | `RAG_HISTORY_MESSAGES` | 6 | 文脈としてLLMに渡す直近の発言数（1往復2件）。0で履歴を使わない |
 | `LLM_MAX_TOKENS` | 1024 | 回答の最大生成トークン数 |
-| `LLM_CONTEXT_SIZE` | 8192 | LLMの入力と回答を合わせた上限。`llm` の `--ctx-size` と同じ値にする（`compose.cpu.yaml` では4096に上書き済み） |
-| `LLM_TIMEOUT_SECONDS` | 120 | LLM応答待ちのタイムアウト |
+| `LLM_CONTEXT_SIZE` | 8192 | LLMの入力と回答を合わせた上限。`llm` の `--ctx-size` と同じ値にする（`--parallel` を増やす場合は [llm-setup.md](llm-setup.md) の「同時に処理する件数」を参照。`compose.cpu.yaml` では4096に上書き済み） |
+| `LLM_TIMEOUT_SECONDS` | 120 | LLMの呼び出し1回ごとの応答待ちのタイムアウト。順番待ちの時間も含む |
 | `API_HYBRID_CANDIDATES` | 20 | Rerankerに渡す候補チャンク数 |
 
 ログには、渡した会話の件数と上限のため除いた件数・根拠の件数・引用された件数・回答を控えたかどうか・途中で切れたかどうか・各段階の処理時間を出す。
@@ -98,8 +103,9 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 - [ ] `timings` の各値（目安: 合計10秒以内）
 - [ ] `RAG_MIN_RERANK_SCORE` の妥当性（代表的な質問で、関連する文書の関連度と無関係な文書の関連度を見比べて調整する）
 - [ ] 「PCRとは？」→「その手順は？」のように続けて質問すると、前の話題を踏まえた根拠と回答が返る（`timings.rewrite_ms` の目安: 数秒以内）
-- [ ] `docker compose logs llm` で、1リクエストが使える長さ（`n_ctx_slot` など）が `LLM_CONTEXT_SIZE` 以上になっている
+- [ ] `docker compose logs llm` で、`n_slots` が1、1件が使える長さ（`n_ctx_slot`）が `LLM_CONTEXT_SIZE` 以上になっている
 - [ ] 長い回答が返る質問を4往復以上続けても、AI回答がエラーにならない。`docker compose logs api` に
       「文字数で見積もります」の警告が出ない（会話を削った場合は「長さの上限でN件を除外」のNが1以上になる）
-- [ ] 複数人が同時に長い会話をしてもエラーにならない（llama.cppの設定によっては、同時のリクエストが `--ctx-size` を分け合う）
+- [ ] 長い会話を3件同時に送っても、全件が200で順に返る（`--parallel 1` を付ける前は、本番で全件が503になった）
+- [ ] ふだんの長さの質問を3〜5件同時に送ったときの、いちばん遅い人の待ち時間と、1024トークン近い長い回答1件の時間
 - [ ] `docker compose stop llm reranker` の状態で、`/search` が動き、`/chat` が503を返す
