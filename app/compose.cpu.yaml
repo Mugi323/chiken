@@ -40,6 +40,11 @@ services:
       ]
     deploy: !reset {}
 
+  # 上の --ctx-size に合わせる（Issue #124）。
+  api:
+    environment:
+      LLM_CONTEXT_SIZE: "4096"
+
   reranker:
     image: ghcr.io/ggml-org/llama.cpp:server-b11277@sha256:6d607629e3dd5e85f45c43d1494648126cb3f93f2122c9cd53f43242c94cde14
     command:
