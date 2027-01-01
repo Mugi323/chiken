@@ -10,19 +10,22 @@ setlocal
 ::      を設定（名前解決。既存の同名エントリは置き換える）
 ::   2. Chikenのルート証明書(chiken-root-ca.crt)をこのPCへ信頼登録
 ::
-:: 実行前の準備:
-::   - このファイルと同じフォルダに chiken-root-ca.crt を置くこと
-::   - 下の HOST_IP を、Reverse Proxyを動かしているホストPCのLAN内IPアドレスに
-::     書き換えてから配布すること
+:: 使い方:
+::   - http://サーバのLAN内IP/ からダウンロードする（Issue #105）。下の HOST_IP は、
+::     ダウンロード時にサーバ（Caddy）がアクセス先のIPへ書き換える。
+::     ファイルを直接配る場合は、HOST_IP を手で書き換えること
+::     （リポジトリ内のこのファイルでは初期値のままにする。Caddyfileが置換の目印に使うため）
 ::   - 実行時は「管理者として実行」を選ぶこと（hosts書き込み・証明書登録に必要）
+::   - 証明書は毎回サーバから取得する。同じフォルダに chiken-root-ca.crt があっても使わない
+::     （サーバの証明書が作り直された後に、古い証明書を登録してしまうのを防ぐため）
 :: ===================================================================
 
 set HOST_IP=192.0.2.1
-set CERT_FILE=%~dp0chiken-root-ca.crt
+set "CERT_FILE=%TEMP%\chiken-root-ca.crt"
 set HOSTS_FILE=%WINDIR%\System32\drivers\etc\hosts
 
 if "%HOST_IP%"=="192.0.2.1" (
-    echo [エラー] HOST_IP が初期値のままです。配布前にサーバのLAN内IPアドレスへ書き換えてください。
+    echo [エラー] HOST_IP が初期値のままです。サーバの配布ページ http://サーバのIPアドレス/ からダウンロードし直してください。
     pause
     exit /b 1
 )
@@ -34,9 +37,11 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-if not exist "%CERT_FILE%" (
-    echo [エラー] chiken-root-ca.crt が見つかりません。
-    echo このバッチファイルと同じフォルダに証明書ファイルを置いてください。
+echo 証明書をサーバから取得します: http://%HOST_IP%/chiken-root-ca.crt
+"%SystemRoot%\System32\curl.exe" -fsS --noproxy "*" --connect-timeout 10 --max-time 30 -o "%CERT_FILE%" "http://%HOST_IP%/chiken-root-ca.crt"
+if errorlevel 1 (
+    echo [エラー] 証明書を取得できなかったため、中止しました。hostsファイルと証明書の登録は変更していません。
+    echo 研究室のLANにつながっているか確認し、配布ページ http://%HOST_IP%/ からダウンロードし直してください。
     pause
     exit /b 1
 )
@@ -73,6 +78,7 @@ if %errorlevel% neq 0 (
     pause
     exit /b 1
 )
+del "%CERT_FILE%" >nul 2>&1
 
 echo.
 echo === 完了しました ===

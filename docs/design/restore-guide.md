@@ -141,8 +141,8 @@ app/scripts/start.sh
 
 新しいサーバの場合は、次も必要になる。
 
-- ルートCA証明書が新しくなるため、各端末へ配り直す（[reverse-proxy-setup.md](reverse-proxy-setup.md) 3節）。
-  サーバのIPが変わった場合は、`setup-client.bat` の `HOST_IP` も書き換える。
+- ルートCA証明書が新しくなるため、各端末で `http://<サーバのLAN内IP>/` から `setup-client.bat` を
+  ダウンロードし直して実行する（[reverse-proxy-setup.md](reverse-proxy-setup.md) 3節）。
 - AIモデルを再ダウンロードするため、検索とAI回答は使えるまで時間がかかる。Outlineは先に使える。
 
 ### 2.7 後片付け
