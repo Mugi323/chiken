@@ -52,3 +52,11 @@ jobs:
         with:
           node-version: "24"
       - run: node --test app/${{ matrix.app }}/tests/*.test.js
+
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash app/scripts/tests/backup.test.sh

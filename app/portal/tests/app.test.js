@@ -1,43 +1,59 @@
 // 実行: node --test app/portal/tests/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { backupWarning, fetchLastSuccess } = require("../app.js");
+const { backupWarning, fetchStatus } = require("../app.js");
 
 const HOUR = 3600;
 const last = new Date(2026, 11, 28, 3, 5).getTime() / 1000;
+const ok = { last_success: last };
 
 test("shows nothing while the last backup is within 26 hours", () => {
-  assert.equal(backupWarning(last, last), "");
-  assert.equal(backupWarning(last, last + 26 * HOUR), "");
+  assert.equal(backupWarning(ok, last), "");
+  assert.equal(backupWarning(ok, last + 26 * HOUR), "");
 });
 
 test("warns with the last success time after 26 hours", () => {
   assert.equal(
-    backupWarning(last, last + 26 * HOUR + 1),
+    backupWarning(ok, last + 26 * HOUR + 1),
     "バックアップが止まっています（最後の成功：2026/12/28 03:05）。管理者に知らせてください。",
+  );
+});
+
+test("warns right after a failure, without waiting 26 hours", () => {
+  assert.equal(
+    backupWarning({ ...ok, last_failure: last + HOUR }, last + HOUR),
+    "バックアップに失敗しました（最後の成功：2026/12/28 03:05）。管理者に知らせてください。",
   );
 });
 
 test("warns when there is no valid record", () => {
   for (const value of [null, undefined, "abc", Number.NaN, 0]) {
-    assert.match(backupWarning(value, last), /成功した記録がありません/);
+    assert.match(backupWarning({ last_success: value }, last), /成功した記録がありません/);
   }
+  assert.match(backupWarning(null, last), /成功した記録がありません/);
+  assert.match(backupWarning({ last_success: null, last_failure: last }, last), /成功した記録がありません/);
+});
+
+test("never shows text taken from the status file", () => {
+  const leaked = "/srv/secret";
+  assert.doesNotMatch(backupWarning({ last_success: leaked, last_failure: leaked }, last), /secret/);
+  assert.doesNotMatch(backupWarning({ ...ok, last_failure: leaked, path: leaked }, last), /secret/);
 });
 
 const respond = (status, json) => async () => ({ status, ok: status === 200, json });
 
-test("reads the last success time", async () => {
-  assert.equal(await fetchLastSuccess(respond(200, async () => ({ last_success: last }))), last);
+test("reads the status", async () => {
+  assert.deepEqual(await fetchStatus(respond(200, async () => ok)), ok);
 });
 
 test("treats a missing or broken file as no record", async () => {
-  assert.equal(await fetchLastSuccess(respond(404)), null);
+  assert.equal(await fetchStatus(respond(404)), null);
   const broken = async () => {
     throw new SyntaxError("broken");
   };
-  assert.equal(await fetchLastSuccess(respond(200, broken)), null);
+  assert.equal(await fetchStatus(respond(200, broken)), null);
 });
 
 test("does not treat a server error as a missing record", async () => {
-  await assert.rejects(fetchLastSuccess(respond(502)), /HTTP 502/);
+  await assert.rejects(fetchStatus(respond(502)), /HTTP 502/);
 });

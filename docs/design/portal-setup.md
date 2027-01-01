@@ -33,14 +33,21 @@ docker compose -f app/compose.yaml ps caddy
 
 ## 3. バックアップの警告（Issue #137）
 
-バックアップが26時間以上成功していないときだけ、カードの上に警告と最後に成功した日時を表示する。
-`app/scripts/backup.sh` が成功時に書く `app/portal/backup-status.json`（日時だけ。Git管理外）を読んで判定するため、
-バックアップの失敗だけでなく、cronが動かなかったときにも気づける。記録がまだないときも警告する。
+問題があるときだけ、カードの上に警告を表示する。`app/scripts/backup.sh` が書く
+`app/portal/backup-status.json`（成功・失敗の日時だけ。Git管理外）を、ページを開いたときに読んで判定する。
 
+| 状態 | 表示 |
+|---|---|
+| 26時間以内に成功し、その後に失敗していない | 何も出さない |
+| 最後の実行が失敗した | 「バックアップに失敗しました」と最後に成功した日時 |
+| 26時間を超えて成功していない（cronが動かなかったときなど） | 「バックアップが止まっています」と最後に成功した日時 |
+| 成功の記録がない（導入した直後など） | 「バックアップが成功した記録がありません」 |
+
+- 開いたままのタブは、再読み込みするまで表示が変わらない。
 - 誰もポータルを開かなければ気づけない。Slackなどへの通知はしない。
 - 警告が出たときの対応は [scripts-usage.md](scripts-usage.md) の6節。
 
-テスト: `node --test app/portal/tests/*.test.js`
+テスト: `node --test app/portal/tests/*.test.js` と `bash app/scripts/tests/backup.test.sh`
 
 ## 既知の制約
 

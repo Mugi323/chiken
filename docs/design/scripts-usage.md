@@ -92,10 +92,11 @@ Qdrant・モデルキャッシュ・Caddyの証明書は再生成できるため
 30 3 * * * /home/user/web_app/chiken/app/scripts/backup.sh >> /home/user/web_app/chiken/logs/backup.log 2>&1
 ```
 
-成功すると、日時を `app/portal/backup-status.json` に書く。26時間以上成功していないと、ポータルに警告が出る。
+終わると、成功・失敗の日時を `app/portal/backup-status.json` に書く。失敗したときはすぐに、cronが動かないなどで
+26時間以上成功していないときは時間がたった時点で、ポータルに警告が出る。次に成功すると消える。
 警告が出たときは、次の順に確認する。
 
-1. `tail -n 30 logs/backup.log` で、最後の実行のエラーを確かめる（新しい記録がなければ、cronが動いていない。`crontab -l` で確認）。
+1. `tail -n 30 logs/backup.log` で、最後の実行のエラーを確かめる（新しい記録がなければ、cronが動いていない。`crontab -l` で確認）。手動で実行して失敗したときは、ログではなく端末にエラーが出ている。
 2. 保存先に書き込めるか、空き容量があるかを確かめる（NASの接続切れなど）。
 3. 原因を直してから `./app/scripts/backup.sh` を実行し、「バックアップ完了」と出て、ポータルの警告が消えることを確かめる。
 
