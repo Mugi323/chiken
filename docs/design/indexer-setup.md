@@ -62,6 +62,59 @@ docker compose run --rm --no-deps --entrypoint sh outline -c \
 - `INDEXER_CHUNK_SIZE` / `INDEXER_CHUNK_OVERLAP`: Chunkingの目標文字数・オーバーラップ。
   初期値であり、検索評価（Recall@k、design書11章）の結果に応じて調整する前提。
 
+## 5. 評価用に文書を固定する（Issue #143）
+
+検索やAI回答の変更前後を同じ条件で比べるために、文書を1つのファイルに書き出し、そこから何度でも索引を作れる。
+普段の索引化（Outlineから定期的に読む動作）は変わらない。
+
+> **書き出したファイルには、研究室の文書がそのまま入る。** リポジトリの外に置き、Issue・PR・コミットに入れない。
+> 元の文書が非公開になったり削除されたりしたら、ファイルと、そこから作った索引も消す。
+
+### 5.1 書き出す
+
+indexerと同じく、全員が閲覧できるCollectionの公開済み文書だけを、読み取りだけで取り出す。
+検証環境を本番のDockerネットワークにつながずに済むよう、利用者と同じ入口（Reverse Proxy）から取得する。
+
+1. Outlineで、書き出し専用のAPIキーを発行する（1節と同じ画面）。使い終わったら削除する。
+2. 保存先のフォルダ（以下 `<保存先>`）をリポジトリの外に作り、内部CAの証明書 `chiken-root-ca.crt` を置く
+   （取り出し方は [reverse-proxy-setup.md](reverse-proxy-setup.md)）。
+3. 同じフォルダに `export.env` を作り、自分だけが読めるようにする（`chmod 600`）。
+
+   ```
+   OUTLINE_INTERNAL_URL=https://knowledge.lab.local
+   OUTLINE_API_TOKEN=<発行したキー>
+   SSL_CERT_FILE=/work/chiken-root-ca.crt
+   ```
+
+4. 検証用にcloneしたフォルダの一番上で実行する（Chikenを動かしているサーバで実行する場合）。
+
+   ```bash
+   docker build -t chiken-indexer-tools app/indexer
+   docker run --rm --user "$(id -u):$(id -g)" --add-host knowledge.lab.local:host-gateway \
+     --env-file <保存先>/export.env -v <保存先>:/work chiken-indexer-tools \
+     python -m chiken_indexer.document_file /work/documents-v1.json
+   ```
+
+文書の件数と「文書の版」が表示される。版は内容から計算した値で、内容が同じなら、いつ書き出しても同じになる。
+既にあるファイルには上書きしない。
+
+### 5.2 書き出した文書から索引を作る
+
+indexerのコンテナで次を実行する。1回だけ索引を作って終わり、失敗した文書があれば終了コードが1になる。
+
+```bash
+python -m chiken_indexer.main --documents-file <ファイル>
+```
+
+- `QDRANT_COLLECTION` を、既定の `chiken_documents` 以外にする。ファイルにない文書は索引から消えるため、
+  既定の名前のままではエラーで止まる。
+- **チャンク設定やEmbeddingのモデルを変えて比べるときは、毎回新しい `QDRANT_COLLECTION` にする。** 更新の判定は
+  文書の内容だけを見るため、同じ索引を使うと古い設定のチャンクが残る。
+- `URL` は本番と同じ値にする。違うと、質問集の正解のURLと一致しない。
+- ファイルが空・壊れている・書き出した後に変わっている場合は、索引に触れずにエラーで止まる。
+
+Outlineから1回だけ索引を作って終わらせたいときは、`--documents-file` の代わりに `--once` を付ける。
+
 ## 既知の制約
 
 - 差分判定は文書全体（タイトル・URL・本文）のcontent_hashのみで行う。1段落だけの変更でも文書全体を再Chunking・
