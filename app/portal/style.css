@@ -86,6 +86,20 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* --- バックアップの警告（問題があるときだけ表示） --- */
+
+.backup-warning {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-white);
+  border: 1px solid #b5533c;
+  border-radius: 12px;
+  color: #b5533c;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
 /* --- カード --- */
 
 .cards {
@@ -150,6 +164,11 @@ body {
 .card-desc {
   font-size: 0.82rem;
   line-height: 1.5;
+  color: var(--color-text-mid);
+}
+
+.card-note {
+  font-size: 0.75rem;
   color: var(--color-text-mid);
 }
 

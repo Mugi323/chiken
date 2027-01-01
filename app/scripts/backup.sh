@@ -14,6 +14,7 @@ usage() {
 CHIKEN_BACKUP_DIR（config/docker.env または環境変数、絶対パス）配下に
 YYYY-MM-DD_HHMMSS/ のスナップショットを作り、latest を最新のものへ向ける。
 CHIKEN_BACKUP_KEEP（既定7）より古いスナップショットは削除する。
+成功・失敗した日時を portal/backup-status.json に書き、ポータルがそれを読んで警告する。
 
 保存するもの:
   outline-postgres.dump / authentik-postgres.dump  pg_dump -Fc（pg_restore で復元）
@@ -28,6 +29,29 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
 fi
+
+# 結果をポータルに知らせる（Issue #137）。LAN内の誰でも読めるため、日時（UNIX秒）以外は書かない。
+STATUS_FILE="$APP_DIR/portal/backup-status.json"
+# write_status JSON: 書けなくてもバックアップの成否は変えない（記録が古いままなら、26時間後に警告が出る）。
+write_status() {
+  if ! { printf '%s\n' "$1" >"$STATUS_FILE.tmp" \
+    && chmod 644 "$STATUS_FILE.tmp" && mv -f "$STATUS_FILE.tmp" "$STATUS_FILE"; }; then
+    log_warn "バックアップの結果を書き込めませんでした: $STATUS_FILE"
+  fi
+}
+
+WORK=""
+RECORD_FAILURE=1
+# 途中で終わったら失敗を記録する。最後に成功した日時は残し、次に成功したら失敗の記録は消える。
+on_exit() {
+  local last_success
+  if ((RECORD_FAILURE)); then
+    last_success="$(sed -n 's/.*"last_success": *\([0-9][0-9]*\).*/\1/p' "$STATUS_FILE" 2>/dev/null | head -n 1)" || true
+    write_status "{\"last_success\": ${last_success:-null}, \"last_failure\": $(date +%s)}"
+  fi
+  [[ -z "$WORK" ]] || rm -rf "$WORK"
+}
+trap on_exit EXIT
 
 require_compose
 require_cmd rsync
@@ -45,11 +69,11 @@ KEEP="${CHIKEN_BACKUP_KEEP:-7}"
 
 # 同時実行（cronと手動の重なり等）を防ぐ。
 exec 9>"$CHIKEN_BACKUP_DIR/.backup.lock"
-flock -n 9 || { log_error "別のバックアップが実行中です"; exit 1; }
+# 先に動いているほうが結果を記録するため、ここでは失敗として記録しない。
+flock -n 9 || { RECORD_FAILURE=0; log_error "別のバックアップが実行中です"; exit 1; }
 
 STAMP="$(date '+%Y-%m-%d_%H%M%S')"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 
 log_info "DBをダンプしています"
 # 認証情報はコンテナ内の環境変数を使い、ホスト側には取り出さない。
@@ -78,6 +102,10 @@ link_dest=()
 rsync -a --checksum "${link_dest[@]}" "$WORK/" "$CHIKEN_BACKUP_DIR/.incomplete-$STAMP/"
 mv "$CHIKEN_BACKUP_DIR/.incomplete-$STAMP" "$CHIKEN_BACKUP_DIR/$STAMP"
 ln -sfn "$STAMP" "$CHIKEN_BACKUP_DIR/latest"
+
+# 保存まで終わったので成功とする。この後の古いスナップショットの削除の失敗は、ここには含めない。
+RECORD_FAILURE=0
+write_status "{\"last_success\": $(date +%s)}"
 
 # 古いスナップショットを削除する（名前が日時なので名前順＝古い順）。
 mapfile -t snapshots < <(find "$CHIKEN_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-*' -printf '%f\n' | sort)
