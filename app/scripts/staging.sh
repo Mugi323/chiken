@@ -131,6 +131,50 @@ conditions() {
     --model-files "$hashes" "${@:3}"
 }
 
+# --- 評価中のGPUメモリの記録（Issue #146） ---
+
+GPU_LOG=""
+GPU_LOG_PID=""
+
+# 記録を始め、GPU_LOG に記録ファイルの場所を入れる。GPUを調べられなければ、記録だけを省いて続ける。
+# 評価用のコンテナにDockerの操作権限を渡さずに済むよう、ホスト側で調べる。
+start_gpu_log() {
+  local service ids="" id name containers=()
+  if ! nvidia-smi >/dev/null 2>&1; then
+    log_warn "GPUを調べられないため、GPUメモリの記録を省いて評価します"
+    return 0
+  fi
+  ids="$(compose ps -q)" || ids=""
+  if [[ -n "$ids" ]]; then
+    # shellcheck disable=SC2086  # IDを1つずつ渡す
+    ids="$(docker inspect --format '{{.Id}} {{index .Config.Labels "com.docker.compose.service"}}' $ids)" || ids=""
+  fi
+  while read -r id name; do
+    for service in embedding reranker llm; do
+      [[ "$name" != "$service" ]] || containers+=("$id=$name")
+    done
+  done <<<"$ids"
+  # 評価用のコンテナから読めるよう、結果のフォルダに置く。評価が終わったら消す。
+  GPU_LOG="$(mktemp "$(staging_dir)/results/.gpu.XXXXXX")" || {
+    log_warn "GPUメモリの記録ファイルを作れないため、記録を省いて評価します"
+    GPU_LOG=""
+    return 0
+  }
+  trap stop_gpu_log EXIT
+  python3 "$APP_DIR/staging/gpu.py" --output "$GPU_LOG" ${containers[@]+"${containers[@]}"} &
+  GPU_LOG_PID=$!
+  log_info "待機時のGPUメモリを記録しています（5秒）"
+  sleep 5
+}
+
+stop_gpu_log() {
+  if [[ -n "$GPU_LOG_PID" ]]; then
+    kill "$GPU_LOG_PID" 2>/dev/null || true
+    wait "$GPU_LOG_PID" 2>/dev/null || true
+  fi
+  [[ -z "$GPU_LOG" ]] || rm -f "$GPU_LOG"
+}
+
 require_running() {
   local running
   running="$(compose ps --services --status running)"
@@ -257,7 +301,9 @@ cmd_eval() {
     log_warn "実験条件を調べられませんでした。結果では「不明」になります"
     found="{}"
   }
+  start_gpu_log
   compose_with_config run --rm --build --no-deps -e "CHIKEN_EVAL_CONDITIONS=$found" \
+    -e "CHIKEN_EVAL_GPU_LOG=${GPU_LOG:+/app/results/${GPU_LOG##*/}}" \
     eval "/app/questions/$1" "${@:2}"
 }
 

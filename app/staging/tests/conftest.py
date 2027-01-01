@@ -24,7 +24,16 @@ case " $* " in
     exec "$REAL_COMPOSE" "$@" ;;
   *" ps -q "*) printf '%s\n' $FAKE_RUNNING ;;
   *" exec "*) cat "$FAKE_DATA/models.txt" 2>/dev/null ;;
-  *" run "*) exit "${FAKE_RUN_STATUS:-0}" ;;
+  *" run "*)
+    if [[ -n "${FAKE_GPU_COPY:-}" ]]; then
+      args="$*"
+      name="${args##*CHIKEN_EVAL_GPU_LOG=/app/results/}"
+      log="$FAKE_DATA/data/results/${name%% *}"
+      for _ in {1..100}; do [[ -s "$log" ]] && break; command -p sleep 0.1; done
+      cp "$log" "$FAKE_DATA/gpu.jsonl"
+    fi
+    exit "${FAKE_RUN_STATUS:-0}" ;;
+  *"com.docker.compose.service"*) for name in $FAKE_RUNNING; do echo "id-$name $name"; done ;;
   " inspect --format "*) echo image-id ;;
   " inspect "*) cat "$FAKE_DATA/containers.json" ;;
   " image inspect "*) cat "$FAKE_DATA/images.json" ;;
@@ -38,7 +47,16 @@ esac
 FAKE_COMMANDS = {
     "docker": FAKE_DOCKER,
     "python3": '#!/usr/bin/env bash\nexec "$TEST_PYTHON" "$@"\n',
-    "nvidia-smi": '#!/usr/bin/env bash\n[[ -n "$FAKE_GPU" ]] || exit 9\nprintf "%s\\n" $FAKE_GPU\n',
+    "nvidia-smi": r"""#!/usr/bin/env bash
+[[ -n "$FAKE_GPU" ]] || exit 9
+case "$*" in
+  *memory.used,memory.total,utilization.gpu*) echo "10566, 24576, 5" ;;
+  *compute-apps*) echo "999999999, 10510" ;;
+  *) printf "%s\n" $FAKE_GPU ;;
+esac
+""",
+    # 待機時の記録を待つ時間を省く。
+    "sleep": "#!/usr/bin/env bash\n",
     "free": '#!/usr/bin/env bash\necho "total used free"\necho "Mem: 1 1 1 1 1 $FAKE_MEMORY"\n',
     "df": '#!/usr/bin/env bash\necho header\necho "disk 1 1 $FAKE_DISK 1% /"\n',
 }
@@ -75,7 +93,7 @@ class Staging:
         for name in ("compose.yaml", "compose.staging.yaml"):
             shutil.copy(APP / name, self.app / name)
         (self.app / "staging").mkdir()
-        for name in ("check.py", "conditions.py"):
+        for name in ("check.py", "conditions.py", "gpu.py"):
             shutil.copy(APP / "staging" / name, self.app / "staging" / name)
         (self.app / "indexer" / "chiken_indexer").mkdir(parents=True)
         for name in ("documents", "questions", "results"):

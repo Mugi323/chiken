@@ -95,8 +95,9 @@ def evaluate(staging, **env):
     result = staging.run("eval", "q.yaml", "--label", "x", **env)
     assert result.returncode == 0, result.stderr
     [call] = [c for c in staging.calls() if " -e CHIKEN_EVAL_CONDITIONS=" in c][-1:]
-    passed, _, rest = call.partition("CHIKEN_EVAL_CONDITIONS=")[2].partition(" eval /app/")
-    assert rest == "questions/q.yaml --label x"
+    found = call.partition("CHIKEN_EVAL_CONDITIONS=")[2]
+    passed, _, rest = found.partition(" -e CHIKEN_EVAL_GPU_LOG=")
+    assert rest.endswith(" eval /app/questions/q.yaml --label x")
     return json.loads(passed)
 
 

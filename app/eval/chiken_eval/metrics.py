@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -23,12 +23,14 @@ class EvalResult:
     case: EvalCase
     # 正解URLが検索結果内に現れた順位（1-based）の一覧。見つからなければ空。
     hit_ranks: tuple[int, ...]
+    # 質問を送ってから結果を受け取るまでの時間。
+    elapsed_ms: int = 0
 
 
-def build_result(case: EvalCase, result_urls: list[str]) -> EvalResult:
+def build_result(case: EvalCase, result_urls: list[str], elapsed_ms: int = 0) -> EvalResult:
     expected = set(case.expected_urls)
     hit_ranks = tuple(rank for rank, url in enumerate(result_urls, start=1) if url in expected)
-    return EvalResult(case=case, hit_ranks=hit_ranks)
+    return EvalResult(case=case, hit_ranks=hit_ranks, elapsed_ms=elapsed_ms)
 
 
 def is_hit_at_k(result: EvalResult, k: int) -> bool:
@@ -72,6 +74,8 @@ class RagResult:
     cited_urls: tuple[str, ...]
     total_ms: int
     answer: str = ""
+    # /chat が返した処理ごとの時間（search_ms など）。通らなかった処理の項目はない。
+    timings: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -88,13 +92,15 @@ class RagSummary:
 
 def build_rag_result(case: EvalCase, body: dict) -> RagResult:
     sources = body.get("sources", [])
+    timings = body.get("timings") or {}
     return RagResult(
         case=case,
         abstained=bool(body.get("abstained")),
         source_urls=tuple(s["url"] for s in sources),
         cited_urls=tuple(s["url"] for s in sources if s.get("cited")),
-        total_ms=sum((body.get("timings") or {}).values()),
+        total_ms=sum(timings.values()),
         answer=body.get("answer") or "",
+        timings=timings,
     )
 
 

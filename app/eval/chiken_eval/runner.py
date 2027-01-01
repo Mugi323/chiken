@@ -4,11 +4,14 @@
   python -m chiken_eval.runner <questions.yaml> [--base-url URL] [--k 1,3,5,10]
                                  [--mode semantic,hybrid] [--rag]
                                  [--output FILE] [--label TEXT] [--baseline FILE]
+                                 [--repeat N] [--warmup N]
 
 --mode に複数の検索方式を指定すると、方式ごとの結果を並べて比較できる（Phase 4）。
 --rag を付けると、/chat の回答（根拠の取得・引用・回答を控えたか）も評価する。
 --output で結果をJSONに保存し、--baseline で以前の結果と質問ごとに比べる。
+--repeat で質問を繰り返し、--warmup で最初の数回を応答時間の集計から外す。
 実験条件（コード・文書・索引・モデル・設定）は、app/scripts/staging.sh から実行すると結果に残る。
+GPUメモリの使用量も同じ（Issue #146）。
 """
 
 from __future__ import annotations
@@ -16,7 +19,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,6 +47,14 @@ from .metrics import (
     rag_outcome,
     recall_at_k,
     summarize_rag,
+)
+from .performance import (
+    GPU_LOG_ENV,
+    load_gpu_log,
+    print_gpu,
+    print_latency,
+    print_performance_comparison,
+    summarize_latency,
 )
 
 SEARCH_MODES = ("semantic", "hybrid")
@@ -75,11 +88,13 @@ def run(
         for case in cases:
             if not answerable(case):
                 continue
+            started = time.perf_counter()
             resp = client.get("/search", params={"q": case.query, "limit": max_k, "mode": mode})
+            elapsed_ms = round((time.perf_counter() - started) * 1000)
             resp.raise_for_status()
             body = resp.json()
             urls = [r["url"] for r in body.get("results", [])]
-            results.append(build_result(case, urls))
+            results.append(build_result(case, urls, elapsed_ms))
     return results
 
 
@@ -157,39 +172,81 @@ def print_by_type(
     print()
 
 
+def print_unstable_answers(rag_rounds: Sequence[Sequence[RagResult]]) -> None:
+    """繰り返しの間に、RAG回答の判定が変わった質問を出す。"""
+    if len(rag_rounds) < 2:
+        return
+    rows = [[rag_outcome(r) for r in results] for results in zip(*rag_rounds, strict=True)]
+    unstable = [(rag_rounds[0][i], o) for i, o in enumerate(rows) if len(set(o)) > 1]
+    print(f"[RAG回答の揺れ] {len(rag_rounds)}回のうちに判定が変わった質問: {len(unstable)}問")
+    for result, outcomes in unstable:
+        print(f"  {' / '.join(outcomes)}  {result.case.query}")
+    print()
+
+
 def questions_hash(path: str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def build_latency(
+    search_rounds: dict[str, list[list[EvalResult]]], rag_rounds: list[list[RagResult]], warmup: int
+) -> dict[str, Any]:
+    """検索方式とRAG回答ごとの、応答時間の集計。最初のwarmup件は、それぞれから除く。"""
+    latency = {
+        f"search:{mode}": summarize_latency(
+            [[{"elapsed_ms": r.elapsed_ms} for r in results] for results in rounds], warmup
+        )
+        for mode, rounds in search_rounds.items()
+    }
+    latency["rag"] = summarize_latency(
+        [
+            [r.timings | {"total_ms": r.total_ms} if r.timings else {} for r in results]
+            for results in rag_rounds
+        ],
+        warmup,
+    )
+    return latency
+
+
 def build_report(
-    results_by_mode: dict[str, list[EvalResult]],
-    rag_results: Sequence[RagResult],
+    search_rounds: dict[str, list[list[EvalResult]]],
+    rag_rounds: list[list[RagResult]],
     ks: Sequence[int],
     questions_sha256: str,
     label: str = "",
     conditions: dict[str, Any] | None = None,
+    warmup: int = 0,
+    gpu: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """保存用の結果。後から比べられるよう、条件と質問ごとの結果を両方残す。"""
+    """保存用の結果。後から比べられるよう、条件と質問ごとの結果を両方残す。
+
+    繰り返したときの精度と回答は1回目のもの。時間とRAG回答の判定は、すべての回を残す。
+    """
+    repeat = max([len(rag_rounds), *(len(rounds) for rounds in search_rounds.values())])
     return {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "label": label,
         "questions_sha256": questions_sha256,
         "max_k": max(ks),
         "conditions": normalize(conditions),
+        "measurement": {"repeat": repeat, "warmup": warmup},
+        "latency": build_latency(search_rounds, rag_rounds, warmup),
+        "gpu": gpu,
         "search": {
             mode: {
-                "recall": {str(k): recall_at_k(results, k) for k in ks},
-                "mrr": mean_reciprocal_rank(results),
+                "recall": {str(k): recall_at_k(rounds[0], k) for k in ks},
+                "mrr": mean_reciprocal_rank(rounds[0]),
                 "cases": [
                     {
                         "query": r.case.query,
                         "type": r.case.type,
                         "rank": min(r.hit_ranks) if r.hit_ranks else None,
+                        "elapsed_ms": [results[i].elapsed_ms for results in rounds],
                     }
-                    for r in results
+                    for i, r in enumerate(rounds[0])
                 ],
             }
-            for mode, results in results_by_mode.items()
+            for mode, rounds in search_rounds.items()
         },
         "rag": [
             {
@@ -200,8 +257,10 @@ def build_report(
                 "source_urls": list(r.source_urls),
                 "cited_urls": list(r.cited_urls),
                 "total_ms": r.total_ms,
+                "timings": [results[i].timings for results in rag_rounds],
+                "outcomes": [rag_outcome(results[i]) for results in rag_rounds],
             }
-            for r in rag_results
+            for i, r in enumerate(rag_rounds[0] if rag_rounds else [])
         ],
     }
 
@@ -231,6 +290,7 @@ def print_baseline_comparison(baseline: dict[str, Any], report: dict[str, Any]) 
         _print_changes("RAG回答", compare_outcomes(before, after))
     if not compared_any:
         print("  比べられる結果がありません（--mode / --rag を前回とそろえてください）。")
+    print_performance_comparison(baseline, report)
 
 
 def _print_condition_changes(before: Any, after: dict[str, Any]) -> None:
@@ -281,7 +341,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", help="結果を保存するJSONファイル")
     parser.add_argument("--label", default="", help="結果に付けるメモ（何を変えたか等）")
     parser.add_argument("--baseline", help="比べる相手（以前 --output で保存したJSONファイル）")
+    parser.add_argument(
+        "--repeat", type=int, default=1, help="質問セット全体を繰り返す回数（応答時間の揺れを測る）"
+    )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=0,
+        help="応答時間の集計から外す、最初の件数（検索方式とRAGのそれぞれから外す）",
+    )
     args = parser.parse_args(argv)
+    if args.repeat < 1 or args.warmup < 0:
+        parser.error("--repeat は1以上、--warmup は0以上にしてください")
 
     ks = [int(x) for x in args.k.split(",")]
     max_k = max(ks)
@@ -294,6 +365,10 @@ def main(argv: list[str] | None = None) -> int:
     if not cases:
         print("評価対象の質問がありません。questions.yamlを確認してください。", file=sys.stderr)
         return 1
+    searchable = sum(1 for c in cases if answerable(c))
+    counts = [n * args.repeat for n in (searchable, len(cases) if args.rag else 0) if n]
+    if counts and args.warmup >= min(counts):
+        parser.error(f"--warmup が多すぎます。{min(counts)}件より少なくしてください")
 
     # 評価には時間がかかるため、ファイルの問題は質問を投げる前に見つける。
     baseline = None
@@ -308,31 +383,42 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
 
     conditions = collect()
-    results_by_mode: dict[str, list[EvalResult]] = {}
+    started = time.time()
+    # 同じ質問を続けて送ると、推論サーバに残った前回の計算で速くなるため、質問セットごとに繰り返す。
+    search_rounds: dict[str, list[list[EvalResult]]] = {}
     for mode in modes:
-        results_by_mode[mode] = run(cases, args.base_url, max_k, mode=mode)
-        print_report(results_by_mode[mode], ks, mode=mode)
+        search_rounds[mode] = [
+            run(cases, args.base_url, max_k, mode=mode) for _ in range(args.repeat)
+        ]
+        print_report(search_rounds[mode][0], ks, mode=mode)
         print()
+    results_by_mode = {mode: rounds[0] for mode, rounds in search_rounds.items()}
     if len(modes) > 1:
         print_comparison(results_by_mode, ks)
         print()
 
-    rag_results: list[RagResult] = []
+    rag_rounds: list[list[RagResult]] = []
     if args.rag:
-        rag_results = run_rag(cases, args.base_url)
-        print_rag_report(rag_results)
+        rag_rounds = [run_rag(cases, args.base_url) for _ in range(args.repeat)]
+        print_rag_report(rag_rounds[0])
         print()
+        print_unstable_answers(rag_rounds)
+    gpu = load_gpu_log(os.environ.get(GPU_LOG_ENV), started)
 
-    print_by_type(results_by_mode, rag_results, max_k)
+    print_by_type(results_by_mode, rag_rounds[0] if rag_rounds else [], max_k)
 
     report = build_report(
-        results_by_mode,
-        rag_results,
+        search_rounds,
+        rag_rounds,
         ks,
         questions_hash(args.questions_file),
         args.label,
         conditions,
+        args.warmup,
+        gpu,
     )
+    print_latency(report["latency"])
+    print_gpu(gpu)
     if args.output:
         Path(args.output).write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
