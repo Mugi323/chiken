@@ -76,8 +76,8 @@ bash -c 'source ./app/scripts/lib.sh && compose up -d --force-recreate caddy'
 ### 3.2 ページを使わずに配布する場合
 
 `app/scripts/setup-client.bat` をコピーし、`HOST_IP` を手で書き換えて配る。証明書は実行時に
-サーバから取得する。同じフォルダに `chiken-root-ca.crt` を置いた場合は、それを使う。
-証明書は次のように取り出せる。
+サーバから取得するため、一緒に配る必要はない（同じフォルダに `chiken-root-ca.crt` があっても使わない）。
+証明書を手動で登録する場合は、次のように取り出せる。
 
 ```bash
 cd app
@@ -89,7 +89,7 @@ docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt > chike
 Windows端末の利用者は、`http://<ホストPCのLAN内IP>/` を開いて `setup-client.bat` をダウンロードし、
 **管理者として実行**する（UACプロンプトが表示される）。これにより以下が1回の実行で完了する。
 
-- ルートCA証明書の取得（同じフォルダに `chiken-root-ca.crt` が無い場合）
+- ルートCA証明書をサーバから取得（取得できなければ、何も変更せずに中止する）
 - hostsファイルへの `knowledge.lab.local` / `auth.lab.local` / `portal.lab.local` 追記（名前解決）
 - ルートCA証明書の信頼登録（証明書エラーの解消）
 
